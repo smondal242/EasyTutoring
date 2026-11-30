@@ -60,6 +60,7 @@ builder.Services.AddScoped<IFileStore, DbFileStore>();
 builder.Services.AddScoped<TeachingService>();
 builder.Services.AddScoped<CurriculumService>();
 builder.Services.AddScoped<ClassroomService>();
+builder.Services.AddScoped<VenueService>();
 builder.Services.AddScoped<AssessmentService>();
 builder.Services.AddScoped<ReportService>();
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))

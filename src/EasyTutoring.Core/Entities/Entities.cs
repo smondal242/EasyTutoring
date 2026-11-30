@@ -55,6 +55,24 @@ public class Teacher : TenantEntity
     public Guid? UserId { get; set; }
 }
 
+/// <summary>A place the centre teaches at (managed by the owner only). Archived venues keep history but cannot be chosen for new classes.</summary>
+public class Venue : TenantEntity
+{
+    public string Name { get; set; } = "";
+    public string? Address { get; set; }
+    public bool Archived { get; set; }
+}
+
+/// <summary>A room at a venue. Classes pick a room, so every class says where it is in the same way.</summary>
+public class Room : TenantEntity
+{
+    public Guid VenueId { get; set; }
+    public string Name { get; set; } = "";
+    /// <summary>How many students it comfortably fits (optional, used to warn when a class is bigger).</summary>
+    public int? Capacity { get; set; }
+    public bool Archived { get; set; }
+}
+
 public enum ClassStatus { Active = 1, Archived = 2 }
 
 public class ClassSeries : TenantEntity
@@ -71,7 +89,8 @@ public class ClassSeries : TenantEntity
     public int DurationMinutes { get; set; } = 60;
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
-    public string? Room { get; set; }
+    /// <summary>Where the class is held (a room at one of the owner's venues).</summary>
+    public Guid? RoomId { get; set; }
     public ClassStatus Status { get; set; } = ClassStatus.Active;
     /// <summary>The curriculum this class follows (owned by a teacher; can be shared by several classes).</summary>
     public Guid? CurriculumId { get; set; }

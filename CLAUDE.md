@@ -24,7 +24,7 @@ Current state and next steps: [PROGRESS.md](PROGRESS.md). Full docs: [docs/](doc
 
 Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edit/delete class), `FeeService`,
 `TeachingService` (+ `TeachingAccess`), `CurriculumService`, `ClassroomService` (hand-in grid, progress, messages), `AssessmentService` (tests/scores, release to families),
-`ReportService` (printable term report), `IFileStore`/`DbFileStore`. Report maths lives in `Core/Rules/ReportRules.cs`.
+`ReportService` (printable term report), `VenueService` (owner-only venues/rooms, room clash rule `Core/Rules/RoomRules.cs`), `IFileStore`/`DbFileStore`. Report maths lives in `Core/Rules/ReportRules.cs`.
 
 ## Invariants: keep these true
 - **Tenant isolation, three layers:** EF query filter, Postgres RLS (`app.tenant_id`), SaveChanges guard.
@@ -49,7 +49,7 @@ Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edi
 ## Run, test, migrate (Windows, this machine)
 ```powershell
 .\scripts\dev.ps1                                          # API (new window, dotnet watch) + web on http://localhost:5173
-dotnet test                                                 # 57 tests; needs Postgres (see below)
+dotnet test                                                 # 67 tests; needs Postgres (see below)
 dotnet run --project src/EasyTutoring.Migrator -- --seed    # apply migrations + demo data (safe to re-run)
 dotnet ef migrations add <Name> -p src/EasyTutoring.Data -s src/EasyTutoring.Data   # then add RLS to it by hand
 ```

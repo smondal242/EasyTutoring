@@ -16,7 +16,8 @@ Names are `snake_case` (EFCore.NamingConventions); enums are stored as strings; 
 | Table | Purpose |
 |---|---|
 | `teachers` | Name, bio, photo URL |
-| `class_series` | A recurring class: capacity, price (cents), weekday, start time, duration, date range, room, status |
+| `class_series` | A recurring class: capacity, price (cents), weekday, start time, duration, date range, `room_id`, status |
+| `venues` / `rooms` | Owner-managed places and the rooms in them. A class points at a room; archived rows stay for history. Both are tenant tables with RLS |
 | `class_sessions` | Individual dated sessions generated from a series (Scheduled / Cancelled) |
 | `students` | Children (first name, year level) |
 | `student_guardians` | Links students to parent users |

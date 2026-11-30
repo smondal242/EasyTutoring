@@ -11,14 +11,14 @@ namespace EasyTutoring.Api.Services;
 /// <summary>Validated input for creating or editing a class (times already parsed).</summary>
 public sealed record ClassInput(
     string Title, string Subject, string? Description, Guid TeacherId, int Capacity, int PriceCents, string? PriceNote,
-    DayOfWeek DayOfWeek, TimeOnly StartTime, int DurationMinutes, DateOnly StartDate, DateOnly EndDate, string? Room);
+    DayOfWeek DayOfWeek, TimeOnly StartTime, int DurationMinutes, DateOnly StartDate, DateOnly EndDate, Guid? RoomId);
 
 /// <summary>
 /// Owner-only class management: edit (schedule, teacher, capacity, fee, details) and delete.
 /// Every change runs under the same series row lock as enrolments, so it cannot race with bookings.
 /// Families with a place, an offer or a waitlist spot are notified of changes that affect them.
 /// </summary>
-public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProvider clock, EnrolmentService enrolments)
+public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProvider clock, EnrolmentService enrolments, VenueService venues)
 {
     private DateTimeOffset Now => clock.GetUtcNow();
     private static readonly CultureInfo Au = CultureInfo.GetCultureInfo("en-AU");
@@ -32,6 +32,9 @@ public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProv
 
         var newTeacher = await db.Teachers.FirstOrDefaultAsync(t => t.Id == input.TeacherId, ct);
         if (newTeacher is null) return new(Outcome.Invalid, Message: "Choose a teacher.");
+
+        if (await venues.CheckClassRoomAsync(input.RoomId, input.DayOfWeek, input.StartTime, input.DurationMinutes,
+                input.StartDate, input.EndDate, series, ct) is { } roomProblem) return roomProblem;
 
         var now = Now;
         var enrolled = await db.Enrolments.CountAsync(e => e.SeriesId == seriesId && e.Status == EnrolmentStatus.Active, ct);
@@ -57,8 +60,11 @@ public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProv
         if (datesChanged)
             changes.Add($"New dates: {input.StartDate.ToString("d MMM yyyy", Au)} to {input.EndDate.ToString("d MMM yyyy", Au)}.");
         if (series.TeacherId != input.TeacherId) changes.Add($"New teacher: {newTeacher.Name} (was {oldTeacherName}).");
-        if ((series.Room ?? "") != (input.Room ?? ""))
-            changes.Add(string.IsNullOrEmpty(input.Room) ? "Room: no longer set." : $"New room: {input.Room}.");
+        if (series.RoomId != input.RoomId)
+        {
+            var rooms = await db.LoadRoomInfoAsync(ct);
+            changes.Add(input.RoomId is { } rid && rooms.TryGetValue(rid, out var where) ? $"New room: {where.Sentence}." : "Room: no longer set.");
+        }
         var priceNote = string.IsNullOrWhiteSpace(input.PriceNote) ? "per term" : input.PriceNote.Trim();
         if (series.PriceCents != input.PriceCents || series.PriceNote != priceNote)
             changes.Add($"New fee: {(input.PriceCents / 100m).ToString("C", Au)} {priceNote}.");
@@ -76,7 +82,7 @@ public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProv
         series.DurationMinutes = input.DurationMinutes;
         series.StartDate = input.StartDate;
         series.EndDate = input.EndDate;
-        series.Room = input.Room;
+        series.RoomId = input.RoomId;
 
         // Sessions that already happened stay as history; upcoming ones are rebuilt from the new schedule.
         if (scheduleChanged || datesChanged) await RegenerateUpcomingSessionsAsync(series, now, ct);

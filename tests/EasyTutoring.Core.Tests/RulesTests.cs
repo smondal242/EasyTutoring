@@ -124,3 +124,42 @@ public class ReportRulesTests
         Assert.Null(ReportRules.ScorePercent(5, 0));
     }
 }
+
+public class RoomRulesTests
+{
+    private static readonly DateOnly From = new(2027, 2, 1), To = new(2027, 4, 30);
+
+    private static bool Clash(DayOfWeek d1, int h1, int m1, DayOfWeek d2, int h2, int m2,
+        DateOnly? from2 = null, DateOnly? to2 = null)
+        => RoomRules.Clashes(d1, new TimeOnly(h1, 0), m1, From, To, d2, new TimeOnly(h2, 0), m2, from2 ?? From, to2 ?? To);
+
+    [Fact]
+    public void Overlapping_slots_on_the_same_day_clash()
+    {
+        Assert.True(Clash(DayOfWeek.Tuesday, 16, 60, DayOfWeek.Tuesday, 16, 30));
+        Assert.True(Clash(DayOfWeek.Tuesday, 16, 90, DayOfWeek.Tuesday, 17, 60));
+    }
+
+    [Fact]
+    public void Back_to_back_and_different_days_do_not_clash()
+    {
+        Assert.False(Clash(DayOfWeek.Tuesday, 16, 60, DayOfWeek.Tuesday, 17, 60));
+        Assert.False(Clash(DayOfWeek.Tuesday, 17, 60, DayOfWeek.Tuesday, 16, 60));
+        Assert.False(Clash(DayOfWeek.Tuesday, 16, 60, DayOfWeek.Wednesday, 16, 60));
+    }
+
+    [Fact]
+    public void Classes_in_different_terms_do_not_clash_even_at_the_same_time()
+    {
+        Assert.False(Clash(DayOfWeek.Tuesday, 16, 60, DayOfWeek.Tuesday, 16, 60, new DateOnly(2027, 5, 1), new DateOnly(2027, 7, 1)));
+        Assert.True(Clash(DayOfWeek.Tuesday, 16, 60, DayOfWeek.Tuesday, 16, 60, new DateOnly(2027, 4, 30), new DateOnly(2027, 7, 1)));   // share the last day
+    }
+
+    [Fact]
+    public void A_late_class_that_runs_past_midnight_clashes_with_the_early_morning_after()
+    {
+        Assert.True(RoomRules.Clashes(DayOfWeek.Saturday, new TimeOnly(23, 0), 120, From, To, DayOfWeek.Sunday, new TimeOnly(0, 30), 60, From, To));
+        Assert.True(RoomRules.Clashes(DayOfWeek.Sunday, new TimeOnly(23, 0), 120, From, To, DayOfWeek.Monday, new TimeOnly(0, 30), 60, From, To));   // wraps the week
+        Assert.False(RoomRules.Clashes(DayOfWeek.Saturday, new TimeOnly(23, 0), 60, From, To, DayOfWeek.Sunday, new TimeOnly(0, 0), 60, From, To));
+    }
+}

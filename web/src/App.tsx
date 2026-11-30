@@ -9,6 +9,7 @@ import ClassesPage from './pages/ClassesPage'
 import NewClass from './pages/NewClass'
 import Families from './pages/Families'
 import Fees from './pages/Fees'
+import Venues from './pages/Venues'
 import Notifications from './pages/Notifications'
 import Learn from './pages/Learn'
 import Report from './pages/Report'
@@ -36,6 +37,7 @@ export default function App() {
             <Route path="classes/:id/edit" element={<NewClass />} />
             <Route path="families" element={<Families />} />
             <Route path="fees" element={<Fees />} />
+            <Route path="venues" element={<Venues />} />
             <Route path="notifications" element={<Notifications />} />
             <Route path="teach" element={<MyClasses />} />
             <Route path="teach/:id" element={<TeachClass />} />

@@ -125,6 +125,11 @@ public static class Seeder
         var t1 = Teach("Ms Chen", "Maths specialist, 12 years experience, former selective-school teacher.");
         var t2 = Teach("Mr Patel", "English and writing coach; HSC marker.");
 
+        var venue = new Venue { TenantId = tenant.Id, Name = "Main centre", Address = name.Contains("Strathfield") ? "18 Redmyre Rd, Strathfield NSW 2135" : "Shop 4, 12 Victoria Ave, Chatswood NSW 2067" };
+        var room1 = new Room { TenantId = tenant.Id, VenueId = venue.Id, Name = "Room 1", Capacity = 8 };
+        db.Venues.Add(venue);
+        db.Rooms.AddRange(room1, new Room { TenantId = tenant.Id, VenueId = venue.Id, Name = "Room 2", Capacity = 12 });
+
         ClassSeries Series(string title, string subject, Teacher teacher, DayOfWeek day, int hour, int capacity, int priceCents)
         {
             var s = new ClassSeries
@@ -132,7 +137,7 @@ public static class Seeder
                 TenantId = tenant.Id, Title = title, Subject = subject, TeacherId = teacher.Id,
                 Capacity = capacity, PriceCents = priceCents, PriceNote = "per term (GST incl.)",
                 DayOfWeek = day, StartTime = new TimeOnly(hour, 0), DurationMinutes = 60,
-                StartDate = termStart, EndDate = termEnd, Room = "Room 1"
+                StartDate = termStart, EndDate = termEnd, RoomId = room1.Id
             };
             db.ClassSeries.Add(s);
             foreach (var (start, end) in SessionGenerator.Generate(day, s.StartTime, s.DurationMinutes,

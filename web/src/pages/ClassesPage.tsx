@@ -52,7 +52,7 @@ function ClassCard({ c, slug, isOwner, names }: { c: ClassItem; slug: string; is
             <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />{c.dayOfWeek}s {to12h(c.startTime)}</span>
               <span>{c.durationMinutes} min</span>
-              {c.room && <span className="inline-flex items-center gap-1"><MapPin className="size-3.5" />{c.room}</span>}
+              {c.room && <span className="inline-flex items-center gap-1" title={c.venueAddress ?? undefined}><MapPin className="size-3.5" />{c.room}</span>}
             </p>
           </div>
           <Badge tone={full ? 'danger' : c.seatsLeft <= 2 ? 'warning' : 'success'} className="shrink-0">

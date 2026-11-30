@@ -85,6 +85,7 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
         var classes = await SummariesAsync(series, ct);
 
         var ids = series.Select(s => s.Id).ToList();
+        var rooms = await db.LoadRoomInfoAsync(ct);
         var titles = series.ToDictionary(s => s.Id);
         var now = Now;
         var sessions = await db.ClassSessions.AsNoTracking()
@@ -93,7 +94,7 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
             .OrderBy(x => x.StartsAt).ToListAsync(ct);
         var logged = await LoggedSessionIdsAsync(sessions.Select(x => x.Id).ToList(), ct);
         TeachSessionDto Row(ClassSession x) => new(x.Id, x.SeriesId, titles[x.SeriesId].Title, x.StartsAt, x.EndsAt,
-            titles[x.SeriesId].Room, logged.Contains(x.Id));
+            RoomLabel(rooms, titles[x.SeriesId].RoomId), logged.Contains(x.Id));
 
         return new Res<TeachOverviewDto>(Outcome.Ok, new TeachOverviewDto(classes,
             sessions.Where(x => x.EndsAt > now).Select(Row).ToList(),
@@ -444,6 +445,7 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
     private async Task<List<TeachClassDto>> SummariesAsync(IReadOnlyList<ClassSeries> series, CancellationToken ct)
     {
         var ids = series.Select(s => s.Id).ToList();
+        var rooms = await db.LoadRoomInfoAsync(ct);
         var teacherNames = await db.Teachers.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
         var enrolled = await db.Enrolments.Where(e => ids.Contains(e.SeriesId) && e.Status == EnrolmentStatus.Active)
             .GroupBy(e => e.SeriesId).Select(g => new { g.Key, N = g.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
@@ -467,7 +469,7 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
         {
             var mine = sessions.Where(x => x.SeriesId == s.Id).ToList();
             var cid = s.CurriculumId;
-            return new TeachClassDto(s.Id, s.Title, s.Subject, s.DayOfWeek, s.StartTime.ToString("HH:mm"), s.DurationMinutes, s.Room,
+            return new TeachClassDto(s.Id, s.Title, s.Subject, s.DayOfWeek, s.StartTime.ToString("HH:mm"), s.DurationMinutes, RoomLabel(rooms, s.RoomId),
                 teacherNames.GetValueOrDefault(s.TeacherId, ""), enrolled.GetValueOrDefault(s.Id), cid,
                 cid is { } c1 ? curricula.GetValueOrDefault(c1) : null, covered.GetValueOrDefault(s.Id),
                 cid is { } c2 ? topicCounts.GetValueOrDefault(c2) : 0,
@@ -476,6 +478,9 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
                 mine.Where(x => x.StartsAt > now).OrderBy(x => x.StartsAt).Select(x => (DateTimeOffset?)x.StartsAt).FirstOrDefault());
         }).ToList();
     }
+
+    private static string? RoomLabel(Dictionary<Guid, RoomInfo> rooms, Guid? id)
+        => id is { } rid && rooms.TryGetValue(rid, out var r) ? r.Label : null;
 
     private async Task<(int Current, int Total)> WeeksAsync(Guid seriesId, CancellationToken ct)
     {

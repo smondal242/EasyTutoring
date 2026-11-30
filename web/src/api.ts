@@ -47,7 +47,7 @@ export interface ClassItem {
   capacity: number; enrolled: number; seatsLeft: number; waitlistCount: number
   priceCents: number; priceNote: string
   dayOfWeek: string; startTime: string; durationMinutes: number
-  startDate: string; endDate: string; room: string | null
+  startDate: string; endDate: string; room: string | null; roomId: string | null; venueName: string | null; venueAddress: string | null
   mine: MyClassStatus[]
 }
 export interface Student {
@@ -139,6 +139,10 @@ export interface Learning {
   present: number; late: number; absent: number
   progress: Progress | null; announcements: Announcement[] | null
 }
+
+// ---------- Venues and rooms (owner only) ----------
+export interface Room { id: string; name: string; capacity: number | null; archived: boolean; usedBy: string[] }
+export interface Venue { id: string; name: string; address: string | null; archived: boolean; rooms: Room[] }
 
 // ---------- Scores and term report ----------
 export interface Assessment {

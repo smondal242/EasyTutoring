@@ -5,12 +5,12 @@ public record CreateTeacherDto(string Name, string? Bio, string? PhotoUrl);
 public record CreateClassDto(
     string Title, string Subject, string? Description, Guid TeacherId, int Capacity,
     int PriceCents, string? PriceNote, DayOfWeek DayOfWeek, string StartTime, int DurationMinutes,
-    DateOnly StartDate, DateOnly EndDate, string? Room);
+    DateOnly StartDate, DateOnly EndDate, Guid? RoomId);
 /// <summary>Edit a class. Note (optional) is added to the message families receive.</summary>
 public record UpdateClassDto(
     string Title, string Subject, string? Description, Guid TeacherId, int Capacity,
     int PriceCents, string? PriceNote, DayOfWeek DayOfWeek, string StartTime, int DurationMinutes,
-    DateOnly StartDate, DateOnly EndDate, string? Room, string? Note);
+    DateOnly StartDate, DateOnly EndDate, Guid? RoomId, string? Note);
 public record DeleteClassDto(string? Note);
 /// <summary>AmountCents null = everything outstanding for that enrolment ("Mark as paid").</summary>
 public record RecordPaymentDto(int? AmountCents, string? Note);
@@ -25,7 +25,7 @@ public record ClassDto(
     int Capacity, int Enrolled, int SeatsLeft, int WaitlistCount,
     int PriceCents, string PriceNote,
     DayOfWeek DayOfWeek, string StartTime, int DurationMinutes,
-    DateOnly StartDate, DateOnly EndDate, string? Room,
+    DateOnly StartDate, DateOnly EndDate, string? Room, Guid? RoomId, string? VenueName, string? VenueAddress,
     IReadOnlyList<MyClassStatus> Mine);
 
 public record CalendarItemDto(
@@ -44,3 +44,10 @@ public record AnalyticsSummaryDto(
     int ActiveClasses, int TotalSeats, int FilledSeats, double FillRate,
     int WaitingFamilies, int OutstandingOffers, int EmptySeatValueCents,
     IReadOnlyList<ClassFillDto> Classes);
+
+// ---------- Venues and rooms (owner only) ----------
+/// <summary>A room with the active classes that use it.</summary>
+public record RoomDto(Guid Id, string Name, int? Capacity, bool Archived, IReadOnlyList<string> UsedBy);
+public record VenueDto(Guid Id, string Name, string? Address, bool Archived, IReadOnlyList<RoomDto> Rooms);
+public record SaveVenueDto(string Name, string? Address, bool Archived);
+public record SaveRoomDto(string Name, int? Capacity, bool Archived);

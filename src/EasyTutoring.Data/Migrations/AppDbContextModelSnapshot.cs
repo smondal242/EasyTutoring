@@ -376,9 +376,9 @@ namespace EasyTutoring.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("price_note");
 
-                    b.Property<string>("Room")
-                        .HasColumnType("text")
-                        .HasColumnName("room");
+                    b.Property<Guid?>("RoomId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("room_id");
 
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date")
@@ -416,6 +416,9 @@ namespace EasyTutoring.Data.Migrations
 
                     b.HasIndex("CurriculumId")
                         .HasDatabaseName("ix_class_series_curriculum_id");
+
+                    b.HasIndex("RoomId")
+                        .HasDatabaseName("ix_class_series_room_id");
 
                     b.HasIndex("TeacherId")
                         .HasDatabaseName("ix_class_series_teacher_id");
@@ -1042,6 +1045,47 @@ namespace EasyTutoring.Data.Migrations
                     b.ToTable("progress_notes", (string)null);
                 });
 
+            modelBuilder.Entity("EasyTutoring.Core.Entities.Room", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("archived");
+
+                    b.Property<int?>("Capacity")
+                        .HasColumnType("integer")
+                        .HasColumnName("capacity");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<Guid>("VenueId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("venue_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_rooms");
+
+                    b.HasIndex("TenantId")
+                        .HasDatabaseName("ix_rooms_tenant_id");
+
+                    b.HasIndex("VenueId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_rooms_venue_id_name");
+
+                    b.ToTable("rooms", (string)null);
+                });
+
             modelBuilder.Entity("EasyTutoring.Core.Entities.Student", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1242,6 +1286,40 @@ namespace EasyTutoring.Data.Migrations
                         .HasDatabaseName("ix_topic_progress_series_id_topic_id");
 
                     b.ToTable("topic_progress", (string)null);
+                });
+
+            modelBuilder.Entity("EasyTutoring.Core.Entities.Venue", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Address")
+                        .HasColumnType("text")
+                        .HasColumnName("address");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("archived");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_venues");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_venues_tenant_id_name");
+
+                    b.ToTable("venues", (string)null);
                 });
 
             modelBuilder.Entity("EasyTutoring.Core.Entities.WaitlistEntry", b =>
@@ -1449,6 +1527,12 @@ namespace EasyTutoring.Data.Migrations
                         .HasForeignKey("CurriculumId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_class_series_curricula_curriculum_id");
+
+                    b.HasOne("EasyTutoring.Core.Entities.Room", null)
+                        .WithMany()
+                        .HasForeignKey("RoomId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_class_series_rooms_room_id");
 
                     b.HasOne("EasyTutoring.Core.Entities.Teacher", null)
                         .WithMany()
@@ -1736,6 +1820,23 @@ namespace EasyTutoring.Data.Migrations
                         .HasConstraintName("fk_progress_notes_tenants_tenant_id");
                 });
 
+            modelBuilder.Entity("EasyTutoring.Core.Entities.Room", b =>
+                {
+                    b.HasOne("EasyTutoring.Core.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rooms_tenants_tenant_id");
+
+                    b.HasOne("EasyTutoring.Core.Entities.Venue", null)
+                        .WithMany()
+                        .HasForeignKey("VenueId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_rooms_venues_venue_id");
+                });
+
             modelBuilder.Entity("EasyTutoring.Core.Entities.Student", b =>
                 {
                     b.HasOne("EasyTutoring.Core.Entities.Tenant", null)
@@ -1814,6 +1915,16 @@ namespace EasyTutoring.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_topic_progress_curriculum_topics_topic_id");
+                });
+
+            modelBuilder.Entity("EasyTutoring.Core.Entities.Venue", b =>
+                {
+                    b.HasOne("EasyTutoring.Core.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_venues_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("EasyTutoring.Core.Entities.WaitlistEntry", b =>

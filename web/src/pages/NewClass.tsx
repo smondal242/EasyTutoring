@@ -1,8 +1,8 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, Bell, Trash2, UserPlus } from 'lucide-react'
-import { api, type ClassItem, type Teacher } from '../api'
+import { api, type ClassItem, type Teacher, type Venue } from '../api'
 import { base, tq, useSlug } from '../hooks'
 import { Avatar, Button, Card, ErrorBox, Field, Loading, PageTitle, inputCls, textareaCls, useConfirm, useToast } from '../ui'
 
@@ -21,13 +21,13 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 
 type FormState = {
   title: string; subject: string; description: string; teacherId: string; capacity: number; price: number; priceNote: string
-  dayOfWeek: string; startTime: string; durationMinutes: number; startDate: string; endDate: string; room: string
+  dayOfWeek: string; startTime: string; durationMinutes: number; startDate: string; endDate: string; roomId: string
 }
 
 const fromClass = (c: ClassItem): FormState => ({
   title: c.title, subject: c.subject, description: c.description ?? '', teacherId: c.teacherId, capacity: c.capacity,
   price: c.priceCents / 100, priceNote: c.priceNote, dayOfWeek: c.dayOfWeek, startTime: c.startTime,
-  durationMinutes: c.durationMinutes, startDate: c.startDate, endDate: c.endDate, room: c.room ?? '',
+  durationMinutes: c.durationMinutes, startDate: c.startDate, endDate: c.endDate, roomId: c.roomId ?? '',
 })
 
 /** Add a class (/classes/new) or edit one (/classes/:id/edit). Owners only; the API enforces it too. */
@@ -52,13 +52,14 @@ function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
   const toast = useToast()
   const confirm = useConfirm()
   const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<Teacher[]>(`/c/${slug}/teachers`) })
+  const venues = useQuery({ queryKey: tq(slug, 'venues'), queryFn: () => api<Venue[]>(`/c/${slug}/venues`) })
 
   const nextMonday = new Date(); nextMonday.setDate(nextMonday.getDate() + ((8 - nextMonday.getDay()) % 7 || 7))
   const termEnd = new Date(nextMonday); termEnd.setDate(termEnd.getDate() + 7 * 10 - 1)
 
   const [f, setF] = useState<FormState>(() => existing ? fromClass(existing) : {
     title: '', subject: '', description: '', teacherId: '', capacity: 8, price: 420, priceNote: 'per term (GST incl.)',
-    dayOfWeek: 'Tuesday', startTime: '16:00', durationMinutes: 60, startDate: iso(nextMonday), endDate: iso(termEnd), room: '',
+    dayOfWeek: 'Tuesday', startTime: '16:00', durationMinutes: 60, startDate: iso(nextMonday), endDate: iso(termEnd), roomId: '',
   })
   const [note, setNote] = useState('')
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF(p => ({ ...p, [k]: v }))
@@ -67,7 +68,7 @@ function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
 
   const body = () => ({
     ...f, teacherId: f.teacherId || teachers.data?.[0]?.id, priceCents: Math.round(f.price * 100),
-    room: f.room || null, description: f.description || null,
+    roomId: f.roomId || null, description: f.description || null,
   })
   const save = useMutation({
     mutationFn: () => existing
@@ -133,8 +134,8 @@ function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
             <Field label="Length (min)"><input className={inputCls} type="number" min={15} max={480} step={5} value={f.durationMinutes} onChange={e => set('durationMinutes', +e.target.value)} /></Field>
             <Field label="First session on/after"><input className={inputCls} type="date" required value={f.startDate} onChange={e => set('startDate', e.target.value)} /></Field>
             <Field label="Last session on/before"><input className={inputCls} type="date" required value={f.endDate} onChange={e => set('endDate', e.target.value)} /></Field>
-            <Field label="Room (optional)"><input className={inputCls} value={f.room} onChange={e => set('room', e.target.value)} /></Field>
           </div>
+          <RoomPicker venues={venues.data ?? []} loading={venues.isLoading} value={f.roomId} capacity={f.capacity} slug={slug} onChange={v => set('roomId', v)} />
         </Section>
 
         <Section title="Capacity and fee">
@@ -178,6 +179,33 @@ function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
         </Card>
       )}
     </div>
+  )
+}
+
+/** Choose where the class is held from the venues and rooms the owner manages (archived ones only if the class already uses them). */
+function RoomPicker({ venues, loading, value, capacity, slug, onChange }: {
+  venues: Venue[]; loading: boolean; value: string; capacity: number; slug: string; onChange: (id: string) => void
+}) {
+  const groups = venues
+    .map(v => ({ v, rooms: v.rooms.filter(r => r.id === value || (!v.archived && !r.archived)) }))
+    .filter(g => g.rooms.length > 0)
+  const chosen = venues.flatMap(v => v.rooms.map(r => ({ r, v }))).find(x => x.r.id === value)
+  const tooSmall = chosen?.r.capacity != null && capacity > chosen.r.capacity
+  return (
+    <Field label="Room (optional)" hint={groups.length === 0 && !loading ? undefined : chosen?.v.address ?? undefined}>
+      <select className={inputCls} value={value} onChange={e => onChange(e.target.value)} disabled={loading}>
+        <option value="">No room yet</option>
+        {groups.map(({ v, rooms }) => (
+          <optgroup key={v.id} label={v.archived ? `${v.name} (archived)` : v.name}>
+            {rooms.map(r => <option key={r.id} value={r.id}>{r.name}{r.capacity ? ` (fits ${r.capacity})` : ''}{r.archived ? ' (archived)' : ''}</option>)}
+          </optgroup>
+        ))}
+      </select>
+      {tooSmall && <p className="mt-1.5 text-xs text-warning-soft-foreground">This class allows {capacity} students but {chosen!.r.name} fits {chosen!.r.capacity}.</p>}
+      <p className="mt-1.5 text-xs text-muted-foreground">
+        {groups.length === 0 && !loading ? 'No rooms yet. ' : ''}<Link className="font-medium text-primary hover:underline" to={`${base(slug)}/venues`}>Manage venues and rooms</Link>
+      </p>
+    </Field>
   )
 }
 

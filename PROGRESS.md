@@ -3,8 +3,8 @@
 Working notes for whoever picks this up next (human or Claude). Rules and how-tos live in [CLAUDE.md](CLAUDE.md).
 
 ## Where things stand
-`main` at `afe72e2` plus **uncommitted Phase 3 work** (see below). 57 tests pass (14 unit + 43 API/database). Migrations: `Initial`,
-`EnableRowLevelSecurity`, `AddPayments`, `AddTeaching`, `ClassroomTools`, `Assessments`, all applied to the local database. Everything below was checked in a real browser unless marked otherwise.
+`main` at `e2d9e81` plus **uncommitted venues work** (see below). 67 tests pass (18 unit + 49 API/database). Migrations: `Initial`,
+`EnableRowLevelSecurity`, `AddPayments`, `AddTeaching`, `ClassroomTools`, `Assessments`, `VenuesAndRooms`, all applied to the local database. Everything below was checked in a real browser unless marked otherwise.
 
 | Commit | Feature |
 |---|---|
@@ -13,9 +13,14 @@ Working notes for whoever picks this up next (human or Claude). Rules and how-to
 | `026f3dc` | **Fees** (owner): per-family paid (green) / pending (red, amount) using the class's current fee minus payments; mark paid / undo; gentle reminder (alert + email) listing child, class and amount, max once per 24 h. API project moved under `src` in the `.sln` |
 | `b8cc3ea` | **Teacher view, phase 1**: teacher logins (owner invites from Families), teachers see only their classes; roster with student notes; homework with PDF attachments (stored in Postgres behind `IFileStore`); teacher-owned curricula shared across classes with per-class progress; after-class wrap-up (attendance, topics covered/partly, note optionally shared, homework). Parent "Homework & progress" page per child and class |
 | `e1e703e` | **Teacher view, phase 2**: homework hand-in grid (done/late/missing; parents see only their child); progress check-ins (on track / needs attention / excelling, private unless shared, history kept); class messages to families; reusable PDFs on curriculum topics. Fixed curriculum editor hiding topic titles |
-| *(uncommitted)* | **Phase 3, scores and term report**: teachers add tests per class (Tests tab), enter scores, and release them to families (alert without marks; parents see only their own child). Printable **term report** per student and class (attendance %, homework %, topics covered, released scores, shared check-ins), the same view for teacher, owner and parent, with print styles. Links: "Term report" on the roster and on the parent's class page |
+| `e2d9e81` | **Phase 3, scores and term report**: teachers add tests per class (Tests tab), enter scores, and release them to families (alert without marks; parents see only their own child). Printable **term report** per student and class (attendance %, homework %, topics covered, released scores, shared check-ins), the same view for teacher, owner and parent, with print styles. Links: "Term report" on the roster and on the parent's class page |
+| *(uncommitted)* | **Venues and rooms** (owner only): manage venues (name, address) and their rooms (optional capacity) on a Venues page; classes pick a room from the list instead of typing one. A room cannot be used by two classes at overlapping times (the 409 names the class in the way); archive instead of delete once used; changing a class's room alerts families with the venue address. Migration turns existing typed rooms into a "Main venue" per centre, rooms and classes linked (checked on the local data) |
 
 ## Not verified yet
+- **Venues UI in a browser**: the Venues page, the room picker on the class form and the room line on class cards were typechecked but not seen:
+  the Claude window was not showing this session, so the browser pane could not render. The API behaviour was exercised end to end instead
+  (owner / teacher / parent sessions, clash, archive and delete rules). Look at them once.
+- **Venue edits do not alert families**: renaming a venue or changing its address is silent (only choosing a different room alerts).
 - **Phase 3 print output**: the print dialog isn't reachable from Claude's browser pane. Print styles are generated and the screen/phone layouts
   were checked, but look at Print preview / Save as PDF once, in light and dark mode.
 - **Phase 3 with real attendance and homework data**: the seeded term has no past lessons, so the report's attendance/homework figures

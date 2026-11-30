@@ -39,6 +39,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
     public DbSet<HomeworkCompletion> HomeworkCompletions => Set<HomeworkCompletion>();
     public DbSet<ProgressNote> ProgressNotes => Set<ProgressNote>();
     public DbSet<Announcement> Announcements => Set<Announcement>();
+    public DbSet<Venue> Venues => Set<Venue>();
+    public DbSet<Room> Rooms => Set<Room>();
     public DbSet<Assessment> Assessments => Set<Assessment>();
     public DbSet<AssessmentResult> AssessmentResults => Set<AssessmentResult>();
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -50,7 +52,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         "teachers", "class_series", "class_sessions", "students", "student_guardians",
         "enrolments", "waitlist_entries", "notifications", "domain_events", "payments",
         "homework", "attachments", "attachment_blobs", "curricula", "curriculum_topics", "topic_progress", "lesson_logs", "attendance",
-        "homework_completions", "progress_notes", "announcements", "assessments", "assessment_results"
+        "homework_completions", "progress_notes", "announcements", "assessments", "assessment_results",
+        "venues", "rooms"
     ];
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
@@ -84,6 +87,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         b.Entity<HomeworkCompletion>().HasIndex(x => new { x.HomeworkId, x.StudentId }).IsUnique();
         b.Entity<ProgressNote>().HasIndex(x => new { x.TenantId, x.SeriesId, x.StudentId, x.CreatedAt });
         b.Entity<Announcement>().HasIndex(x => new { x.TenantId, x.SeriesId, x.CreatedAt });
+        b.Entity<Venue>().HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
+        b.Entity<Room>().HasIndex(x => new { x.VenueId, x.Name }).IsUnique();
+        b.Entity<Room>().HasIndex(x => x.TenantId);
         b.Entity<Assessment>().HasIndex(x => new { x.TenantId, x.SeriesId, x.Date });
         b.Entity<AssessmentResult>().HasIndex(x => new { x.AssessmentId, x.StudentId }).IsUnique();
         b.Entity<AssessmentResult>().HasIndex(x => new { x.TenantId, x.StudentId });
@@ -110,6 +116,10 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         Fk<Teacher, Tenant>(x => x.TenantId);
         Fk<ClassSeries, Tenant>(x => x.TenantId);
         Fk<ClassSeries, Teacher>(x => x.TeacherId);
+        Fk<Venue, Tenant>(x => x.TenantId);
+        Fk<Room, Tenant>(x => x.TenantId);
+        Fk<Room, Venue>(x => x.VenueId);
+        Fk<ClassSeries, Room>(x => x.RoomId);
         Fk<ClassSession, Tenant>(x => x.TenantId);
         Fk<ClassSession, ClassSeries>(x => x.SeriesId);
         Fk<Student, Tenant>(x => x.TenantId);
@@ -175,6 +185,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         Fk<DomainEvent, Tenant>(x => x.TenantId);
 
         TenantFilter<Teacher>(b);
+        TenantFilter<Venue>(b);
+        TenantFilter<Room>(b);
         TenantFilter<ClassSeries>(b);
         TenantFilter<ClassSession>(b);
         TenantFilter<Student>(b);

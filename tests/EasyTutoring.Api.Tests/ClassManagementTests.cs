@@ -42,7 +42,7 @@ public class ClassManagementTests(DbFixture fx)
     }
 
     private static ClassInput Input(ClassSeries s) => new(s.Title, s.Subject, s.Description, s.TeacherId, s.Capacity, s.PriceCents,
-        s.PriceNote, s.DayOfWeek, s.StartTime, s.DurationMinutes, s.StartDate, s.EndDate, s.Room);
+        s.PriceNote, s.DayOfWeek, s.StartTime, s.DurationMinutes, s.StartDate, s.EndDate, s.RoomId);
 
     private async Task<ClassSeries> Series(Guid id)
     {
