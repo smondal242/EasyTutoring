@@ -3,7 +3,7 @@
 Working notes for whoever picks this up next (human or Claude). Rules and how-tos live in [CLAUDE.md](CLAUDE.md).
 
 ## Where things stand
-`main` at `e2d9e81` plus **uncommitted venues work** (see below). 67 tests pass (18 unit + 49 API/database). Migrations: `Initial`,
+`main` at `2f5049a`, pushed. 67 tests pass (18 unit + 49 API/database). Migrations: `Initial`,
 `EnableRowLevelSecurity`, `AddPayments`, `AddTeaching`, `ClassroomTools`, `Assessments`, `VenuesAndRooms`, all applied to the local database. Everything below was checked in a real browser unless marked otherwise.
 
 | Commit | Feature |
@@ -14,7 +14,7 @@ Working notes for whoever picks this up next (human or Claude). Rules and how-to
 | `b8cc3ea` | **Teacher view, phase 1**: teacher logins (owner invites from Families), teachers see only their classes; roster with student notes; homework with PDF attachments (stored in Postgres behind `IFileStore`); teacher-owned curricula shared across classes with per-class progress; after-class wrap-up (attendance, topics covered/partly, note optionally shared, homework). Parent "Homework & progress" page per child and class |
 | `e1e703e` | **Teacher view, phase 2**: homework hand-in grid (done/late/missing; parents see only their child); progress check-ins (on track / needs attention / excelling, private unless shared, history kept); class messages to families; reusable PDFs on curriculum topics. Fixed curriculum editor hiding topic titles |
 | `e2d9e81` | **Phase 3, scores and term report**: teachers add tests per class (Tests tab), enter scores, and release them to families (alert without marks; parents see only their own child). Printable **term report** per student and class (attendance %, homework %, topics covered, released scores, shared check-ins), the same view for teacher, owner and parent, with print styles. Links: "Term report" on the roster and on the parent's class page |
-| *(uncommitted)* | **Venues and rooms** (owner only): manage venues (name, address) and their rooms (optional capacity) on a Venues page; classes pick a room from the list instead of typing one. A room cannot be used by two classes at overlapping times (the 409 names the class in the way); archive instead of delete once used; changing a class's room alerts families with the venue address. Migration turns existing typed rooms into a "Main venue" per centre, rooms and classes linked (checked on the local data) |
+| `2f5049a` | **Venues and rooms** (owner only): manage venues (name, address) and their rooms (optional capacity) on a Venues page; classes pick a room from the list instead of typing one. A room cannot be used by two classes at overlapping times (the 409 names the class in the way); archive instead of delete once used; changing a class's room alerts families with the venue address. Migration turns existing typed rooms into a "Main venue" per centre, rooms and classes linked (checked on the local data) |
 
 ## Not verified yet
 - **Venues UI in a browser**: the Venues page, the room picker on the class form and the room line on class cards were typechecked but not seen:
@@ -44,9 +44,31 @@ Working notes for whoever picks this up next (human or Claude). Rules and how-to
 ## Next steps (suggested)
 1. **AI-drafted report comments** the teacher approves (roadmap Phase 4), plus a teacher-written overall comment on the term report
    (today the report shows shared check-ins). Optional: a score trend chart; a "report for every student" print-all.
-2. **Makeup classes**: book an absent student into a spare seat in another session (roadmap Phase 3).
+2. **Makeup classes**: designed and agreed, not started. See "Makeup classes: agreed design" below. Start at step 1.
 3. Look at the new screens at phone width; add Playwright end-to-end tests for the main flows per role.
 4. Generate the TypeScript API client from OpenAPI instead of hand-written types in `web/src/api.ts`.
+
+## Makeup classes: agreed design (not built yet)
+A makeup is a one-off visit. The student stays enrolled in their home class, so homework, scores, check-ins and the term report all stay with
+the home class and home teacher. The makeup teacher only sees the student for that lesson. Decisions made (the defaults), all per-centre settings later:
+- **Earning a credit:** needs notice. A parent taps "Can't make it" on an upcoming lesson before a cut-off (default 12 h) and the credit is earned at once.
+  A teacher-marked absence without notice earns nothing unless the owner grants one. If the owner cancels a lesson, every enrolled student gets a credit.
+- **Expiry:** 8 weeks. **Where:** same subject, future, not cancelled, not the student's own class (owner can override). **Cap per term:** none (setting exists).
+- **Spare seats in a lesson** = capacity - enrolled - open waitlist offers - makeup bookings + students who gave notice for that lesson.
+  Booking takes the same `SELECT ... FOR UPDATE` on `class_series` as enrolment, so the last spare seat cannot be double-booked. Needs a concurrency test.
+- **Cancelling a booking:** before the cut-off the credit returns, after it the credit is lost. **Fees:** unchanged, a makeup is not charged.
+- **Access:** teacher sees makeup students only in their own lessons (first name + notes, never parent emails or fees); parent sees only their own
+  children's credits and bookings; anything else is a 404. Makeup students get a "makeup" badge on the wrap-up and attendance list.
+- **Closing the loop with the home teacher:** (1) the makeup teacher records a short note on what was covered, private by default, shown on the home
+  roster card; (2) the missed lesson reads "absent, made up on <date>" on the home roster; (3) a made-up absence does not lower the term report's
+  attendance % and the report shows "N lessons made up" (small change to `ReportRules`); (4) when two classes share a curriculum, suggest makeup
+  lessons that cover the missed topic first (the missed lesson's topics are in its `LessonLog`).
+- **Deliberately left out:** homework from the makeup class for a visitor, and the makeup teacher entering scores. Both would put a student in two
+  classes at once and complicate the access rules.
+- **Build order:** 1) credits + "Can't make it" + owner grant, new tables with RLS (copy the pattern in `*_Assessments.cs`; add them to
+  `AppDbContext.TenantTables`), tests. 2) spare-seat calculation, booking and cancelling with the lock, makeup students on the teacher's attendance
+  list, makeup note, report change. 3) per-centre policy settings, credit-expiry job and alerts (reuse the `WaitlistExpiryService` timer; same scale-to-zero
+  caveat), analytics. Schema sketch is in `planning/02-architecture-and-tech-stack.md` (`makeup_credits`, `makeup_bookings`).
 
 ## Housekeeping
 - The old `coaching` database and `coaching_app` / `coaching_owner` roles still exist in the `postgres-17-6` container. Drop when convenient:
