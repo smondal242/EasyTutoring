@@ -1,0 +1,37 @@
+import { Navigate, Route, Routes } from 'react-router-dom'
+import { useMe } from './hooks'
+import { Loading } from './ui'
+import Login from './pages/Login'
+import Landing from './pages/Landing'
+import TenantLayout from './pages/TenantLayout'
+import Home from './pages/Home'
+import ClassesPage from './pages/ClassesPage'
+import NewClass from './pages/NewClass'
+import Families from './pages/Families'
+import Notifications from './pages/Notifications'
+
+export default function App() {
+  const me = useMe()
+  if (me.isLoading) return <Loading />
+
+  return (
+    <Routes>
+      <Route path="/login" element={me.data ? <Navigate to="/" replace /> : <Login />} />
+      {!me.data ? (
+        <Route path="*" element={<Navigate to="/login" replace />} />
+      ) : (
+        <>
+          <Route path="/" element={<Landing />} />
+          <Route path="/c/:slug" element={<TenantLayout />}>
+            <Route index element={<Home />} />
+            <Route path="classes" element={<ClassesPage />} />
+            <Route path="classes/new" element={<NewClass />} />
+            <Route path="families" element={<Families />} />
+            <Route path="notifications" element={<Notifications />} />
+          </Route>
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </>
+      )}
+    </Routes>
+  )
+}

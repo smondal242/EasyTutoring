@@ -1,0 +1,67 @@
+# Local helper services. Works with Podman (recommended here) and Docker.
+#
+# PostgreSQL is NOT started by this file: the app uses the Postgres you already run on localhost:5432
+# (see scripts/setup.* which creates the 'easytutoring' database inside that container).
+#
+#   podman compose up -d mailpit                       -> local inbox for sign-in emails (http://localhost:8025)
+#   podman compose --profile full up -d --build        -> also builds & runs the migrator + API containers (UI at http://localhost:8088)
+#
+# Containers reach your host Postgres through DB_HOST:
+#   Podman (default): host.containers.internal      Docker Desktop: set DB_HOST=host.docker.internal
+#
+# Image names are fully qualified so Podman never prompts for a registry.
+name: easytutoring
+
+services:
+  # Bundled PostgreSQL for machines that do not already run one (typical on a fresh Mac).
+  # Not started by default:  podman compose --profile db up -d postgres
+  # scripts/setup.* start it automatically when your Postgres container is not found.
+  postgres:
+    profiles: ["db"]
+    image: docker.io/library/postgres:17.6-alpine
+    container_name: easytutoring-postgres
+    environment:
+      POSTGRES_PASSWORD: postgres           # superuser, used only by setup to create the app roles; local dev only
+    ports:
+      - "5432:5432"
+    volumes:
+      - easytutoring-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  mailpit:                                  # catches all outgoing email; read it at http://localhost:8025
+    image: docker.io/axllent/mailpit:latest
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  # ---- prod-like containers (profile: full) ----
+  migrator:
+    profiles: ["full"]
+    build: { context: ., target: migrator }
+    environment:
+      EASYTUTORING_OWNER_CONNECTION: Host=${DB_HOST:-host.containers.internal};Port=5432;Database=easytutoring;Username=easytutoring_owner;Password=easytutoring_owner_dev
+    command: ["--seed"]
+
+  api:
+    profiles: ["full"]
+    build: { context: ., target: api }
+    depends_on:
+      migrator: { condition: service_completed_successfully }
+      mailpit: { condition: service_started }
+    ports:
+      - "8088:8080"                         # 8080 is often taken (e.g. Kowl); the UI is at http://localhost:8088
+    environment:
+      # Development so cookies work over plain http and the sign-in link is shown on screen. NEVER in the cloud.
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: Host=${DB_HOST:-host.containers.internal};Port=5432;Database=easytutoring;Username=easytutoring_app;Password=easytutoring_app_dev
+      App__PublicBaseUrl: http://localhost:8088
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      Smtp__UseTls: "false"
+
+volumes:
+  easytutoring-pgdata:

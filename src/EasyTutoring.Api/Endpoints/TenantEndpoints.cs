@@ -1,0 +1,334 @@
+using EasyTutoring.Api.Auth;
+using EasyTutoring.Api.Services;
+using EasyTutoring.Core.Entities;
+using EasyTutoring.Core.Rules;
+using EasyTutoring.Core.Tenancy;
+using EasyTutoring.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace EasyTutoring.Api.Endpoints;
+
+/// <summary>All endpoints under /api/c/{slug}. Tenant + membership are resolved by TenantEndpointFilter.</summary>
+public static class TenantEndpoints
+{
+    public static void Map(RouteGroupBuilder g)
+    {
+        g.MapGet("/classes", GetClasses);
+        g.MapPost("/classes", CreateClass);
+        g.MapGet("/calendar", GetCalendar);
+        g.MapGet("/teachers", GetTeachers);
+        g.MapPost("/teachers", CreateTeacher);
+        g.MapGet("/students", GetStudents);
+        g.MapPost("/parents", InviteParent);
+        g.MapPost("/classes/{id:guid}/enrol", Enrol);
+        g.MapPost("/classes/{id:guid}/waitlist", JoinWaitlist);
+        g.MapPost("/enrolments/{id:guid}/cancel", CancelEnrolment);
+        g.MapPost("/waitlist/{id:guid}/accept", AcceptOffer);
+        g.MapPost("/waitlist/{id:guid}/leave", LeaveWaitlist);
+        g.MapGet("/notifications", GetNotifications);
+        g.MapPost("/notifications/{id:guid}/read", MarkRead);
+        g.MapPost("/notifications/read-all", MarkAllRead);
+        g.MapGet("/analytics/summary", GetAnalytics);
+    }
+
+    private static IResult Err(int status, string code, string message)
+        => Results.Json(new { code, message }, statusCode: status);
+
+    private static IResult? OwnerOnly(TenantContext tc)
+        => tc.IsOwner ? null : Err(403, "forbidden", "Only the centre owner can do this.");
+
+    /// <summary>Owners may act for any student; parents only for their own children.</summary>
+    private static async Task<bool> CanActForStudent(AppDbContext db, TenantContext tc, Guid studentId, CancellationToken ct)
+        => tc.IsOwner
+            ? await db.Students.AnyAsync(s => s.Id == studentId, ct)
+            : await db.StudentGuardians.AnyAsync(g => g.StudentId == studentId && g.UserId == tc.UserId, ct);
+
+    private static IResult ToHttp(Result r) => r.Outcome switch
+    {
+        Outcome.Ok => Results.Ok(new { id = r.Id, message = r.Message }),
+        Outcome.NotFound => Err(404, "not_found", "Not found."),
+        Outcome.Full => Err(409, "class_full", r.Message ?? "Class is full."),
+        Outcome.SeatsAvailable => Err(409, "seats_available", r.Message ?? "Seats are available."),
+        Outcome.Expired => Err(410, "offer_expired", r.Message ?? "Offer expired."),
+        _ => Err(409, "conflict", r.Message ?? "Conflict."),
+    };
+
+    // ---------- Classes ----------
+
+    private static async Task<IResult> GetClasses(AppDbContext db, TenantContext tc, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow;
+        var series = await db.ClassSeries.AsNoTracking().Where(s => s.Status == ClassStatus.Active)
+            .OrderBy(s => s.DayOfWeek).ThenBy(s => s.StartTime).ToListAsync(ct);
+        var teachers = await db.Teachers.AsNoTracking().ToDictionaryAsync(t => t.Id, ct);
+
+        var enrolled = await db.Enrolments.Where(e => e.Status == EnrolmentStatus.Active)
+            .GroupBy(e => e.SeriesId).Select(x => new { x.Key, N = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var offers = await db.WaitlistEntries.Where(w => w.Status == WaitlistStatus.Offered && w.OfferExpiresAt > now)
+            .GroupBy(w => w.SeriesId).Select(x => new { x.Key, N = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var waiting = await db.WaitlistEntries.Where(w => w.Status == WaitlistStatus.Waiting)
+            .GroupBy(w => w.SeriesId).Select(x => new { x.Key, N = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+
+        // What each of the caller's children is doing in each class (parents only).
+        var mine = new Dictionary<Guid, List<MyClassStatus>>();
+        if (!tc.IsOwner)
+        {
+            var kidIds = await db.StudentGuardians.Where(g => g.UserId == tc.UserId).Select(g => g.StudentId).ToListAsync(ct);
+            var myEnrol = await db.Enrolments.AsNoTracking()
+                .Where(e => kidIds.Contains(e.StudentId) && e.Status == EnrolmentStatus.Active).ToListAsync(ct);
+            var myWait = await db.WaitlistEntries.AsNoTracking().Where(w => kidIds.Contains(w.StudentId)
+                && (w.Status == WaitlistStatus.Waiting || w.Status == WaitlistStatus.Offered)).ToListAsync(ct);
+            foreach (var kid in kidIds)
+                foreach (var s in series)
+                {
+                    var e = myEnrol.FirstOrDefault(x => x.StudentId == kid && x.SeriesId == s.Id);
+                    var w = myWait.FirstOrDefault(x => x.StudentId == kid && x.SeriesId == s.Id);
+                    MyClassStatus status =
+                        e is not null ? new(kid, "enrolled", e.Id, null, null) :
+                        w is { Status: WaitlistStatus.Offered } ? new(kid, "offered", null, w.Id, w.OfferExpiresAt) :
+                        w is not null ? new(kid, "waitlisted", null, w.Id, null) :
+                        new(kid, "none", null, null, null);
+                    if (!mine.TryGetValue(s.Id, out var list)) mine[s.Id] = list = [];
+                    list.Add(status);
+                }
+        }
+
+        var result = series.Select(s =>
+        {
+            enrolled.TryGetValue(s.Id, out var en);
+            offers.TryGetValue(s.Id, out var off);
+            waiting.TryGetValue(s.Id, out var wt);
+            teachers.TryGetValue(s.TeacherId, out var teacher);
+            return new ClassDto(s.Id, s.Title, s.Subject, s.Description, s.TeacherId, teacher?.Name ?? "", teacher?.Bio,
+                s.Capacity, en, SeatRules.SeatsLeft(s.Capacity, en, off), wt, s.PriceCents, s.PriceNote,
+                s.DayOfWeek, s.StartTime.ToString("HH:mm"), s.DurationMinutes, s.StartDate, s.EndDate, s.Room,
+                mine.TryGetValue(s.Id, out var m) ? m : []);
+        });
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> CreateClass(CreateClassDto dto, AppDbContext db, TenantContext tc, CancellationToken ct)
+    {
+        if (OwnerOnly(tc) is { } denied) return denied;
+        if (string.IsNullOrWhiteSpace(dto.Title)) return Err(400, "invalid", "Class name is required.");
+        if (dto.Capacity is < 1 or > 200) return Err(400, "invalid", "Capacity must be between 1 and 200.");
+        if (dto.PriceCents < 0) return Err(400, "invalid", "Price cannot be negative.");
+        if (dto.DurationMinutes is < 15 or > 480) return Err(400, "invalid", "Duration must be 15 to 480 minutes.");
+        if (dto.EndDate < dto.StartDate) return Err(400, "invalid", "End date must be after the start date.");
+        if (dto.EndDate > dto.StartDate.AddDays(400)) return Err(400, "invalid", "A class run can be at most 400 days long.");
+        if (!TimeOnly.TryParse(dto.StartTime, out var start)) return Err(400, "invalid", "Start time must look like 16:30.");
+        if (!await db.Teachers.AnyAsync(t => t.Id == dto.TeacherId, ct)) return Err(400, "invalid", "Choose a teacher.");
+
+        var series = new ClassSeries
+        {
+            Title = dto.Title.Trim(), Subject = dto.Subject.Trim(), Description = dto.Description,
+            TeacherId = dto.TeacherId, Capacity = dto.Capacity, PriceCents = dto.PriceCents,
+            PriceNote = string.IsNullOrWhiteSpace(dto.PriceNote) ? "per term" : dto.PriceNote.Trim(),
+            DayOfWeek = dto.DayOfWeek, StartTime = start, DurationMinutes = dto.DurationMinutes,
+            StartDate = dto.StartDate, EndDate = dto.EndDate, Room = dto.Room
+        };
+        db.ClassSeries.Add(series);
+        foreach (var (s, e) in SessionGenerator.Generate(series.DayOfWeek, start, series.DurationMinutes,
+                     series.StartDate, series.EndDate, tc.TimeZoneId))
+            db.ClassSessions.Add(new ClassSession { SeriesId = series.Id, StartsAt = s, EndsAt = e });
+        db.DomainEvents.Add(new DomainEvent { Type = "ClassCreated", PayloadJson = $"{{\"id\":\"{series.Id}\"}}" });
+        await db.SaveChangesAsync(ct);
+        return Results.Created($"classes/{series.Id}", new { id = series.Id });
+    }
+
+    private static async Task<IResult> GetCalendar(AppDbContext db, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)
+    {
+        var start = from ?? DateTimeOffset.UtcNow.AddDays(-1);
+        var end = to ?? start.AddDays(28);
+        if (end - start > TimeSpan.FromDays(120)) end = start.AddDays(120);
+
+        var items = await (from s in db.ClassSessions.AsNoTracking()
+                           join c in db.ClassSeries.AsNoTracking() on s.SeriesId equals c.Id
+                           join t in db.Teachers.AsNoTracking() on c.TeacherId equals t.Id
+                           where s.StartsAt >= start && s.StartsAt < end && c.Status == ClassStatus.Active
+                           orderby s.StartsAt
+                           select new CalendarItemDto(s.Id, c.Id, c.Title, c.Subject, t.Name, s.StartsAt, s.EndsAt,
+                               c.Room, s.Status.ToString())).ToListAsync(ct);
+        return Results.Ok(items);
+    }
+
+    // ---------- Teachers ----------
+
+    private static async Task<IResult> GetTeachers(AppDbContext db, CancellationToken ct)
+        => Results.Ok(await db.Teachers.AsNoTracking().OrderBy(t => t.Name)
+            .Select(t => new { t.Id, t.Name, t.Bio, t.PhotoUrl }).ToListAsync(ct));
+
+    private static async Task<IResult> CreateTeacher(CreateTeacherDto dto, AppDbContext db, TenantContext tc, CancellationToken ct)
+    {
+        if (OwnerOnly(tc) is { } denied) return denied;
+        if (string.IsNullOrWhiteSpace(dto.Name)) return Err(400, "invalid", "Teacher name is required.");
+        var t = new Teacher { Name = dto.Name.Trim(), Bio = dto.Bio, PhotoUrl = dto.PhotoUrl };
+        db.Teachers.Add(t);
+        await db.SaveChangesAsync(ct);
+        return Results.Created($"teachers/{t.Id}", new { id = t.Id });
+    }
+
+    // ---------- Students / parents ----------
+
+    private static async Task<IResult> GetStudents(AppDbContext db, TenantContext tc, CancellationToken ct)
+    {
+        var studentsQuery = db.Students.AsNoTracking().AsQueryable();
+        if (!tc.IsOwner)
+        {
+            var mineIds = db.StudentGuardians.Where(g => g.UserId == tc.UserId).Select(g => g.StudentId);
+            studentsQuery = studentsQuery.Where(s => mineIds.Contains(s.Id));
+        }
+        var students = await studentsQuery.OrderBy(s => s.FirstName).ToListAsync(ct);
+        var ids = students.Select(s => s.Id).ToList();
+
+        var series = await db.ClassSeries.AsNoTracking().ToDictionaryAsync(s => s.Id, ct);
+        var teachers = await db.Teachers.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var enrolments = await db.Enrolments.AsNoTracking()
+            .Where(e => ids.Contains(e.StudentId) && e.Status == EnrolmentStatus.Active).ToListAsync(ct);
+        var waits = await db.WaitlistEntries.AsNoTracking().Where(w => ids.Contains(w.StudentId)
+            && (w.Status == WaitlistStatus.Waiting || w.Status == WaitlistStatus.Offered)).ToListAsync(ct);
+        var allWaiting = await db.WaitlistEntries.AsNoTracking().Where(w => w.Status == WaitlistStatus.Waiting)
+            .Select(w => new { w.Id, w.SeriesId, w.JoinedAt }).ToListAsync(ct);
+
+        var result = students.Select(s => new StudentDto(s.Id, s.FirstName, s.YearLevel,
+            enrolments.Where(e => e.StudentId == s.Id && series.ContainsKey(e.SeriesId)).Select(e =>
+            {
+                var c = series[e.SeriesId];
+                return new StudentEnrolmentDto(e.Id, c.Id, c.Title, c.DayOfWeek, c.StartTime.ToString("HH:mm"),
+                    teachers.GetValueOrDefault(c.TeacherId, ""));
+            }).ToList(),
+            waits.Where(w => w.StudentId == s.Id && series.ContainsKey(w.SeriesId)).Select(w =>
+            {
+                int? position = w.Status == WaitlistStatus.Waiting
+                    ? allWaiting.Where(x => x.SeriesId == w.SeriesId).OrderBy(x => x.JoinedAt).ThenBy(x => x.Id)
+                        .Select((x, i) => (x.Id, Pos: i + 1)).FirstOrDefault(x => x.Id == w.Id).Pos
+                    : null;
+                return new StudentWaitlistDto(w.Id, w.SeriesId, series[w.SeriesId].Title, w.Status.ToString(),
+                    position == 0 ? null : position, w.OfferExpiresAt);
+            }).ToList()));
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> InviteParent(InviteParentDto dto, AppDbContext db, TenantContext tc,
+        MagicLinkService magicLink, HttpRequest req, CancellationToken ct)
+    {
+        if (OwnerOnly(tc) is { } denied) return denied;
+        if (string.IsNullOrWhiteSpace(dto.Email) || !dto.Email.Contains('@')) return Err(400, "invalid", "Enter a valid email.");
+        if (string.IsNullOrWhiteSpace(dto.Name) || string.IsNullOrWhiteSpace(dto.StudentFirstName))
+            return Err(400, "invalid", "Parent name and child's first name are required.");
+
+        var email = dto.Email.Trim().ToLowerInvariant();
+        var tenantId = tc.TenantId!.Value;
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        if (user is null)
+        {
+            user = new AppUser { Email = email, Name = dto.Name.Trim() };
+            db.Users.Add(user);
+        }
+        var membership = await db.Memberships.FirstOrDefaultAsync(m => m.TenantId == tenantId && m.UserId == user.Id, ct);
+        if (membership is null)
+            db.Memberships.Add(new Membership { TenantId = tenantId, UserId = user.Id, Role = Role.Parent });
+        else if (membership.Role != Role.Parent)
+            return Err(409, "conflict", "That email belongs to staff at this centre.");
+
+        var student = new Student { FirstName = dto.StudentFirstName.Trim(), YearLevel = dto.YearLevel };
+        db.Students.Add(student);
+        db.StudentGuardians.Add(new StudentGuardian { StudentId = student.Id, UserId = user.Id });
+        await db.SaveChangesAsync(ct);
+
+        await magicLink.SendAsync(email, req, ct);   // welcome + sign-in link
+        return Results.Created($"students/{student.Id}", new { studentId = student.Id, userId = user.Id });
+    }
+
+    // ---------- Enrolment actions ----------
+
+    private static async Task<IResult> Enrol(Guid id, StudentRefDto dto, AppDbContext db, TenantContext tc,
+        EnrolmentService svc, CancellationToken ct)
+        => await CanActForStudent(db, tc, dto.StudentId, ct)
+            ? ToHttp(await svc.EnrolAsync(id, dto.StudentId, ct))
+            : Err(404, "not_found", "Student not found.");
+
+    private static async Task<IResult> JoinWaitlist(Guid id, StudentRefDto dto, AppDbContext db, TenantContext tc,
+        EnrolmentService svc, CancellationToken ct)
+        => await CanActForStudent(db, tc, dto.StudentId, ct)
+            ? ToHttp(await svc.JoinWaitlistAsync(id, dto.StudentId, ct))
+            : Err(404, "not_found", "Student not found.");
+
+    private static async Task<IResult> CancelEnrolment(Guid id, AppDbContext db, TenantContext tc,
+        EnrolmentService svc, CancellationToken ct)
+    {
+        var e = await db.Enrolments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (e is null || !await CanActForStudent(db, tc, e.StudentId, ct)) return Err(404, "not_found", "Enrolment not found.");
+        return ToHttp(await svc.CancelEnrolmentAsync(id, ct));
+    }
+
+    private static async Task<IResult> AcceptOffer(Guid id, AppDbContext db, TenantContext tc,
+        EnrolmentService svc, CancellationToken ct)
+    {
+        var w = await db.WaitlistEntries.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (w is null || !await CanActForStudent(db, tc, w.StudentId, ct)) return Err(404, "not_found", "Offer not found.");
+        return ToHttp(await svc.AcceptOfferAsync(id, ct));
+    }
+
+    private static async Task<IResult> LeaveWaitlist(Guid id, AppDbContext db, TenantContext tc,
+        EnrolmentService svc, CancellationToken ct)
+    {
+        var w = await db.WaitlistEntries.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id, ct);
+        if (w is null || !await CanActForStudent(db, tc, w.StudentId, ct)) return Err(404, "not_found", "Waitlist entry not found.");
+        return ToHttp(await svc.LeaveWaitlistAsync(id, ct));
+    }
+
+    // ---------- Notifications ----------
+
+    private static async Task<IResult> GetNotifications(AppDbContext db, TenantContext tc, CancellationToken ct)
+    {
+        var items = await db.Notifications.AsNoTracking().Where(n => n.UserId == tc.UserId)
+            .OrderByDescending(n => n.CreatedAt).Take(50)
+            .Select(n => new NotificationDto(n.Id, n.Type, n.Title, n.Body, n.CreatedAt, n.ReadAt != null)).ToListAsync(ct);
+        var unread = await db.Notifications.CountAsync(n => n.UserId == tc.UserId && n.ReadAt == null, ct);
+        return Results.Ok(new { unread, items });
+    }
+
+    private static async Task<IResult> MarkRead(Guid id, AppDbContext db, TenantContext tc, CancellationToken ct)
+    {
+        var n = await db.Notifications.FirstOrDefaultAsync(x => x.Id == id && x.UserId == tc.UserId, ct);
+        if (n is null) return Err(404, "not_found", "Not found.");
+        n.ReadAt ??= DateTimeOffset.UtcNow;
+        await db.SaveChangesAsync(ct);
+        return Results.Ok();
+    }
+
+    private static async Task<IResult> MarkAllRead(AppDbContext db, TenantContext tc, CancellationToken ct)
+    {
+        await db.Notifications.Where(n => n.UserId == tc.UserId && n.ReadAt == null)
+            .ExecuteUpdateAsync(s => s.SetProperty(n => n.ReadAt, DateTimeOffset.UtcNow), ct);
+        return Results.Ok();
+    }
+
+    // ---------- Analytics (owner) ----------
+
+    private static async Task<IResult> GetAnalytics(AppDbContext db, TenantContext tc, CancellationToken ct)
+    {
+        if (OwnerOnly(tc) is { } denied) return denied;
+        var now = DateTimeOffset.UtcNow;
+        var series = await db.ClassSeries.AsNoTracking().Where(s => s.Status == ClassStatus.Active).ToListAsync(ct);
+        var enrolled = await db.Enrolments.Where(e => e.Status == EnrolmentStatus.Active)
+            .GroupBy(e => e.SeriesId).Select(x => new { x.Key, N = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var waiting = await db.WaitlistEntries.Where(w => w.Status == WaitlistStatus.Waiting)
+            .GroupBy(w => w.SeriesId).Select(x => new { x.Key, N = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
+        var offers = await db.WaitlistEntries.CountAsync(w => w.Status == WaitlistStatus.Offered && w.OfferExpiresAt > now, ct);
+
+        var classes = series.Select(s =>
+        {
+            var en = enrolled.GetValueOrDefault(s.Id);
+            return new ClassFillDto(s.Id, s.Title, s.Capacity, en, waiting.GetValueOrDefault(s.Id),
+                s.Capacity == 0 ? 0 : Math.Round((double)en / s.Capacity, 3));
+        }).OrderBy(c => c.FillRate).ToList();
+
+        var seats = series.Sum(s => s.Capacity);
+        var filled = classes.Sum(c => c.Enrolled);
+        var emptyValue = series.Sum(s => Math.Max(0, s.Capacity - enrolled.GetValueOrDefault(s.Id)) * s.PriceCents);
+        return Results.Ok(new AnalyticsSummaryDto(series.Count, seats, filled,
+            seats == 0 ? 0 : Math.Round((double)filled / seats, 3), waiting.Values.Sum(), offers, emptyValue, classes));
+    }
+}

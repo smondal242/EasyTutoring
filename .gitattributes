@@ -1,0 +1,17 @@
+# Normalise line endings so a clone behaves the same on Windows, macOS and Linux.
+* text=auto
+
+# Must be LF or they fail on macOS/Linux ("bad interpreter: /usr/bin/env bash^M")
+*.sh   text eol=lf
+Makefile text eol=lf
+Dockerfile text eol=lf
+*.sql  text eol=lf
+*.yml  text eol=lf
+
+# Windows scripts stay CRLF
+*.ps1  text eol=crlf
+
+# Binary
+*.woff2 binary
+*.png   binary
+*.ico   binary

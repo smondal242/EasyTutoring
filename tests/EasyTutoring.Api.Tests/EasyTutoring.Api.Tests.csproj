@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <Using Include="Xunit" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.15" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" PrivateAssets="all" />
+    <PackageReference Include="Xunit.SkippableFact" Version="1.5.85" />
+    <ProjectReference Include="..\..\src\EasyTutoring.Api\EasyTutoring.Api.csproj" />
+    <ProjectReference Include="..\..\src\EasyTutoring.Data\EasyTutoring.Data.csproj" />
+    <None Include="..\..\deploy\postgres\init.sql" Link="init.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>
