@@ -42,6 +42,18 @@ public static class TeachingEndpoints
         });
         teach.MapPost("/announcements/{id:guid}/delete", async (Guid id, ClassroomService s, CancellationToken ct) =>
             Http(await s.DeleteAnnouncementAsync(id, ct)));
+        teach.MapGet("/classes/{id:guid}/assessments", async (Guid id, AssessmentService s, CancellationToken ct) => Http(await s.ListAsync(id, ct)));
+        teach.MapPost("/classes/{id:guid}/assessments", async (Guid id, SaveAssessmentDto dto, AssessmentService s, CancellationToken ct) =>
+        {
+            var r = await s.CreateAsync(id, dto, ct);
+            return r.Outcome == Outcome.Ok ? Results.Ok(new { id = r.Value, message = r.Message }) : Http(r);
+        });
+        teach.MapPut("/assessments/{id:guid}", async (Guid id, SaveAssessmentDto dto, AssessmentService s, CancellationToken ct) =>
+            Http(await s.UpdateAsync(id, dto, ct)));
+        teach.MapPost("/assessments/{id:guid}/delete", async (Guid id, AssessmentService s, CancellationToken ct) =>
+            Http(await s.DeleteAsync(id, ct)));
+        teach.MapPost("/assessments/{id:guid}/scores", async (Guid id, SaveScoresDto dto, AssessmentService s, CancellationToken ct) =>
+            Http(await s.SaveScoresAsync(id, dto.Scores ?? [], ct)));
         teach.MapPost("/attachments/{id:guid}/delete", async (Guid id, TeachingService s, CancellationToken ct) =>
             Http(await s.DeleteAttachmentAsync(id, ct)));
         teach.MapPost("/classes/{id:guid}/curriculum", async (Guid id, AssignCurriculumDto dto, CurriculumService s, CancellationToken ct) =>
@@ -68,6 +80,8 @@ public static class TeachingEndpoints
 
         // Shared by teachers and parents (access checked per file).
         g.MapGet("/attachments/{id:guid}", DownloadAttachment);
+        g.MapGet("/classes/{id:guid}/students/{studentId:guid}/report",
+            async (Guid id, Guid studentId, ReportService s, CancellationToken ct) => Http(await s.TermReportAsync(id, studentId, ct)));
         g.MapGet("/learning", async (TeachingService s, CancellationToken ct) => Results.Ok(await s.LearningAsync(ct)));
     }
 

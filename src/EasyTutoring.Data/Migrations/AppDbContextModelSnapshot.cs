@@ -97,6 +97,111 @@ namespace EasyTutoring.Data.Migrations
                     b.ToTable("users", (string)null);
                 });
 
+            modelBuilder.Entity("EasyTutoring.Core.Entities.Assessment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date")
+                        .HasColumnName("date");
+
+                    b.Property<decimal>("MaxScore")
+                        .HasColumnType("numeric")
+                        .HasColumnName("max_score");
+
+                    b.Property<Guid>("SeriesId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("series_id");
+
+                    b.Property<bool>("SharedWithParents")
+                        .HasColumnType("boolean")
+                        .HasColumnName("shared_with_parents");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("title");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assessments");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_assessments_created_by_user_id");
+
+                    b.HasIndex("SeriesId")
+                        .HasDatabaseName("ix_assessments_series_id");
+
+                    b.HasIndex("TenantId", "SeriesId", "Date")
+                        .HasDatabaseName("ix_assessments_tenant_id_series_id_date");
+
+                    b.ToTable("assessments", (string)null);
+                });
+
+            modelBuilder.Entity("EasyTutoring.Core.Entities.AssessmentResult", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssessmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assessment_id");
+
+                    b.Property<Guid?>("EnteredByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("entered_by_user_id");
+
+                    b.Property<decimal>("Score")
+                        .HasColumnType("numeric")
+                        .HasColumnName("score");
+
+                    b.Property<Guid>("StudentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("student_id");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_assessment_results");
+
+                    b.HasIndex("EnteredByUserId")
+                        .HasDatabaseName("ix_assessment_results_entered_by_user_id");
+
+                    b.HasIndex("StudentId")
+                        .HasDatabaseName("ix_assessment_results_student_id");
+
+                    b.HasIndex("AssessmentId", "StudentId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_assessment_results_assessment_id_student_id");
+
+                    b.HasIndex("TenantId", "StudentId")
+                        .HasDatabaseName("ix_assessment_results_tenant_id_student_id");
+
+                    b.ToTable("assessment_results", (string)null);
+                });
+
             modelBuilder.Entity("EasyTutoring.Core.Entities.Attachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1213,6 +1318,59 @@ namespace EasyTutoring.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_announcements_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("EasyTutoring.Core.Entities.Assessment", b =>
+                {
+                    b.HasOne("EasyTutoring.Core.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_assessments_users_created_by_user_id");
+
+                    b.HasOne("EasyTutoring.Core.Entities.ClassSeries", null)
+                        .WithMany()
+                        .HasForeignKey("SeriesId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessments_class_series_series_id");
+
+                    b.HasOne("EasyTutoring.Core.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessments_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("EasyTutoring.Core.Entities.AssessmentResult", b =>
+                {
+                    b.HasOne("EasyTutoring.Core.Entities.Assessment", null)
+                        .WithMany()
+                        .HasForeignKey("AssessmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessment_results_assessments_assessment_id");
+
+                    b.HasOne("EasyTutoring.Core.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("EnteredByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_assessment_results_users_entered_by_user_id");
+
+                    b.HasOne("EasyTutoring.Core.Entities.Student", null)
+                        .WithMany()
+                        .HasForeignKey("StudentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessment_results_students_student_id");
+
+                    b.HasOne("EasyTutoring.Core.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_assessment_results_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("EasyTutoring.Core.Entities.Attachment", b =>

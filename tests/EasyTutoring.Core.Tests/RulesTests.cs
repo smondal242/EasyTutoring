@@ -95,3 +95,32 @@ public class SeatRulesTests
         Assert.False(SeatRules.CanAcceptOffer(e, T0));
     }
 }
+
+public class ReportRulesTests
+{
+    [Fact]
+    public void Percent_rounds_to_whole_numbers_and_is_null_with_nothing_to_measure()
+    {
+        Assert.Equal(67, ReportRules.Percent(2, 3));
+        Assert.Equal(100, ReportRules.Percent(5, 5));
+        Assert.Equal(0, ReportRules.Percent(0, 4));
+        Assert.Null(ReportRules.Percent(0, 0));
+    }
+
+    [Fact]
+    public void Late_arrivals_and_late_hand_ins_still_count_as_attending_and_handed_in()
+    {
+        Assert.Equal(75, ReportRules.AttendanceRate(present: 2, late: 1, absent: 1));
+        Assert.Equal(80, ReportRules.HomeworkRate(done: 3, late: 1, missing: 1));
+        Assert.Null(ReportRules.AttendanceRate(0, 0, 0));
+        Assert.Null(ReportRules.HomeworkRate(0, 0, 0));
+    }
+
+    [Fact]
+    public void Score_percent_is_to_one_decimal_place_and_needs_a_positive_maximum()
+    {
+        Assert.Equal(66.7m, ReportRules.ScorePercent(10, 15));
+        Assert.Equal(90m, ReportRules.ScorePercent(18, 20));
+        Assert.Null(ReportRules.ScorePercent(5, 0));
+    }
+}

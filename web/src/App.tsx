@@ -11,6 +11,7 @@ import Families from './pages/Families'
 import Fees from './pages/Fees'
 import Notifications from './pages/Notifications'
 import Learn from './pages/Learn'
+import Report from './pages/Report'
 import { MyClasses } from './pages/teach/TeachHome'
 import TeachClass from './pages/teach/TeachClass'
 import WrapUp from './pages/teach/WrapUp'
@@ -43,6 +44,7 @@ export default function App() {
             <Route path="curricula/new" element={<CurriculumEditor />} />
             <Route path="curricula/:id" element={<CurriculumEditor />} />
             <Route path="learn/:seriesId/:studentId" element={<Learn />} />
+            <Route path="report/:seriesId/:studentId" element={<Report />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </>

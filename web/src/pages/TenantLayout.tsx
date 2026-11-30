@@ -58,9 +58,9 @@ export default function TenantLayout() {
     : null
 
   return (
-    <div className="min-h-dvh md:pl-64">
+    <div className="min-h-dvh md:pl-64 print:pl-0">
       {/* ---------- Desktop sidebar ---------- */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-card/60 p-4 backdrop-blur md:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-card/60 p-4 backdrop-blur md:flex print:hidden">
         <div className="flex items-center gap-3 px-2 py-2">
           <span className="hero-gradient grid size-10 place-items-center rounded-xl text-white shadow-pop"><GraduationCap className="size-5" /></span>
           <div className="min-w-0">
@@ -94,7 +94,7 @@ export default function TenantLayout() {
       </aside>
 
       {/* ---------- Mobile top bar ---------- */}
-      <header className="glass sticky top-0 z-20 flex items-center justify-between border-b px-4 py-2.5 pt-[calc(env(safe-area-inset-top)+0.625rem)] md:hidden">
+      <header className="glass sticky top-0 z-20 flex items-center justify-between border-b px-4 py-2.5 pt-[calc(env(safe-area-inset-top)+0.625rem)] md:hidden print:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
           <span className="hero-gradient grid size-9 shrink-0 place-items-center rounded-xl text-white"><GraduationCap className="size-[18px]" /></span>
           <div className="min-w-0">
@@ -108,10 +108,10 @@ export default function TenantLayout() {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-4xl px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-10"><Outlet /></main>
+      <main className="mx-auto w-full max-w-4xl px-4 pb-28 pt-6 md:px-8 md:pb-12 md:pt-10 print:max-w-none print:p-0"><Outlet /></main>
 
       {/* ---------- Mobile bottom tab bar ---------- */}
-      <nav aria-label="Main" className="glass safe-bottom fixed inset-x-0 bottom-0 z-30 border-t md:hidden">
+      <nav aria-label="Main" className="glass safe-bottom fixed inset-x-0 bottom-0 z-30 border-t md:hidden print:hidden">
         <ul className="mx-auto flex max-w-md px-2 pt-1.5">
           {links.map(({ path, label, icon: Icon }) => (
             <li key={path} className="flex-1">

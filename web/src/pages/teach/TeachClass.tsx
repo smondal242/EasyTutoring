@@ -1,17 +1,19 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, BookOpen, CalendarDays, ClipboardCheck, Clock, FilePlus2, MapPin, Megaphone, NotebookPen, Paperclip, Plus, Send, Trash2, Users } from 'lucide-react'
+import { AlertTriangle, ArrowLeft, BookOpen, CalendarDays, ClipboardCheck, Clock, FilePlus2, FileText, MapPin, Megaphone, NotebookPen, Paperclip, Plus, Send, Trash2, Trophy, Users } from 'lucide-react'
 import { api, ago, fmtDateTime, to12h, upload, type HomeworkItem, type HomeworkStatus, type ProgressFlag, type RosterStudent, type TeachClassDetail } from '../../api'
 import { base, tq, useSlug } from '../../hooks'
 import { Avatar, Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageTitle, inputCls, textareaCls, useConfirm, useToast } from '../../ui'
 import { AttachmentLink, HomeworkCard, ProgressBadge, TopicList, TopicProgressBar, homeworkStatusMeta, progressMeta } from '../../teaching'
 import { cn } from '../../lib/utils'
+import { ScoresTab } from './Scores'
 
-type Tab = 'students' | 'homework' | 'curriculum' | 'lessons' | 'messages'
+type Tab = 'students' | 'homework' | 'scores' | 'curriculum' | 'lessons' | 'messages'
 const tabs: { key: Tab; label: string; icon: typeof Users }[] = [
   { key: 'students', label: 'Students', icon: Users },
   { key: 'homework', label: 'Homework', icon: NotebookPen },
+  { key: 'scores', label: 'Tests', icon: Trophy },
   { key: 'curriculum', label: 'Curriculum', icon: BookOpen },
   { key: 'lessons', label: 'Lessons', icon: CalendarDays },
   { key: 'messages', label: 'Messages', icon: Megaphone },
@@ -59,6 +61,7 @@ export default function TeachClass() {
 
       {tab === 'students' && <Students d={d} slug={slug} />}
       {tab === 'homework' && <HomeworkTab d={d} slug={slug} />}
+      {tab === 'scores' && <ScoresTab d={d} slug={slug} />}
       {tab === 'curriculum' && <CurriculumTab d={d} slug={slug} />}
       {tab === 'lessons' && <Lessons d={d} slug={slug} />}
       {tab === 'messages' && <Messages d={d} slug={slug} />}
@@ -104,7 +107,12 @@ function Students({ d, slug }: { d: TeachClassDetail; slug: string }) {
             )}
             {open === s.studentId
               ? <CheckIn s={s} slug={slug} seriesId={d.class.id} onDone={() => setOpen(null)} />
-              : <Button size="sm" variant="ghost" className="mt-2 -ml-2" onClick={() => setOpen(s.studentId)}>{s.progress ? 'Update progress' : 'Add a progress check-in'}</Button>}
+              : (
+                <div className="mt-2 flex flex-wrap gap-1">
+                  <Button size="sm" variant="ghost" className="-ml-2" onClick={() => setOpen(s.studentId)}>{s.progress ? 'Update progress' : 'Add a progress check-in'}</Button>
+                  <Button asChild size="sm" variant="ghost"><Link to={`${base(slug)}/report/${d.class.id}/${s.studentId}`}><FileText />Term report</Link></Button>
+                </div>
+              )}
           </Card>
         )
       })}

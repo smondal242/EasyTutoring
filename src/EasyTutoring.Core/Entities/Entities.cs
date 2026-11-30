@@ -272,6 +272,28 @@ public class Attendance : TenantEntity
     public DateTimeOffset RecordedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
+/// <summary>A test, quiz or assignment a class sat. Scores stay private to teachers until it is released to families.</summary>
+public class Assessment : TenantEntity
+{
+    public Guid SeriesId { get; set; }
+    public string Title { get; set; } = "";
+    public DateOnly Date { get; set; }
+    public decimal MaxScore { get; set; }
+    public bool SharedWithParents { get; set; }
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>One student's mark for one assessment. No row = not marked (absent or not yet entered).</summary>
+public class AssessmentResult : TenantEntity
+{
+    public Guid AssessmentId { get; set; }
+    public Guid StudentId { get; set; }
+    public decimal Score { get; set; }
+    public Guid? EnteredByUserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
 /// <summary>Append-only history; feeds analytics now and AI features later.</summary>
 public class DomainEvent : TenantEntity
 {

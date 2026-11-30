@@ -23,7 +23,8 @@ Current state and next steps: [PROGRESS.md](PROGRESS.md). Full docs: [docs/](doc
 | `web/src` | `api.ts` (types + fetch helpers), `teaching.tsx` (shared teaching UI), `ui.tsx`, `pages/`, `pages/teach/` |
 
 Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edit/delete class), `FeeService`,
-`TeachingService` (+ `TeachingAccess`), `CurriculumService`, `ClassroomService` (hand-in grid, progress, messages), `IFileStore`/`DbFileStore`.
+`TeachingService` (+ `TeachingAccess`), `CurriculumService`, `ClassroomService` (hand-in grid, progress, messages), `AssessmentService` (tests/scores, release to families),
+`ReportService` (printable term report), `IFileStore`/`DbFileStore`. Report maths lives in `Core/Rules/ReportRules.cs`.
 
 ## Invariants: keep these true
 - **Tenant isolation, three layers:** EF query filter, Postgres RLS (`app.tenant_id`), SaveChanges guard.
@@ -35,6 +36,8 @@ Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edi
   `Teacher.UserId` profile; parent = read-only, classes their child is actively enrolled in. A specific item the caller
   can't see → **404**, not 403 (don't reveal it exists); 403 only for whole areas a role never has (e.g. a parent opening the teacher overview). Enforce in services, not just endpoints; owner-only endpoints also use `OwnerOnly(tc)`.
 - Teachers see student first name/year/notes and parent **first names only**: never parent emails or fees.
+- Scores are private until the teacher releases the test; the term report (`ReportService`) is one parent-safe view for every role
+  (released scores + shared check-ins only, no class averages). Don't add private data to it.
 - Capacity changes take `SELECT … FOR UPDATE` on `class_series` inside a transaction.
 - Files: PDF only (checked by `%PDF-` magic bytes), 10 MB, ≤5 per homework/topic, served `inline` with `nosniff` + CSP.
   A file belongs to exactly one homework **or** topic (check constraint). Uploads use `.DisableAntiforgery()` and rely on the CSRF header.
@@ -46,7 +49,7 @@ Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edi
 ## Run, test, migrate (Windows, this machine)
 ```powershell
 .\scripts\dev.ps1                                          # API (new window, dotnet watch) + web on http://localhost:5173
-dotnet test                                                 # 50 tests; needs Postgres (see below)
+dotnet test                                                 # 57 tests; needs Postgres (see below)
 dotnet run --project src/EasyTutoring.Migrator -- --seed    # apply migrations + demo data (safe to re-run)
 dotnet ef migrations add <Name> -p src/EasyTutoring.Data -s src/EasyTutoring.Data   # then add RLS to it by hand
 ```

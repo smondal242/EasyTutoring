@@ -67,3 +67,29 @@ public record CompletionMarkDto(Guid StudentId, Core.Entities.HomeworkStatus? St
 public record MarkCompletionDto(IReadOnlyList<CompletionMarkDto> Marks);
 public record SaveProgressDto(Core.Entities.ProgressFlag Flag, string? Comment, bool ShareWithParents);
 public record SaveAnnouncementDto(string Body);
+
+// ---------- Scores and term report (phase 3) ----------
+/// <summary>A student's mark for an assessment. Teachers see every enrolled student's mark.</summary>
+public record ScoreDto(Guid StudentId, decimal Score);
+/// <summary>Teacher view of one assessment: its marks, the class average, and whether families can see it.</summary>
+public record AssessmentDto(Guid Id, string Title, DateOnly Date, decimal MaxScore, bool Shared,
+    IReadOnlyList<ScoreDto> Scores, decimal? AveragePercent);
+public record SaveAssessmentDto(string Title, DateOnly Date, decimal MaxScore, bool ShareWithParents);
+public record ScoreMarkDto(Guid StudentId, decimal? Score);
+public record SaveScoresDto(IReadOnlyList<ScoreMarkDto>? Scores);
+
+public record ReportAttendanceDto(int Present, int Late, int Absent, int? RatePercent);
+public record ReportHomeworkDto(int Done, int Late, int Missing, int? RatePercent);
+public record ReportTopicDto(string Title, string? Status);
+public record ReportCurriculumDto(string Title, int Covered, int Partial, int Total, IReadOnlyList<ReportTopicDto> Topics);
+public record ReportResultDto(string Title, DateOnly Date, decimal Score, decimal MaxScore, decimal? Percent);
+
+/// <summary>
+/// The printable term report for one student in one class. It only ever contains what the family may see:
+/// released scores and check-ins the teacher chose to share. Teachers see exactly the same thing, so what they
+/// print is what the family gets. No class averages and no other students.
+/// </summary>
+public record TermReportDto(string CentreName, string StudentName, string? YearLevel, string ClassTitle, string Subject,
+    string TeacherName, DateOnly StartDate, DateOnly EndDate, int SessionsHeld, int SessionsTotal, DateTimeOffset GeneratedAt,
+    ReportAttendanceDto Attendance, ReportHomeworkDto Homework, ReportCurriculumDto? Curriculum,
+    IReadOnlyList<ReportResultDto> Results, IReadOnlyList<ProgressDto> CheckIns);

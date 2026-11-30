@@ -3,8 +3,8 @@
 Working notes for whoever picks this up next (human or Claude). Rules and how-tos live in [CLAUDE.md](CLAUDE.md).
 
 ## Where things stand
-`main` at `e1e703e`. 50 tests pass (11 unit + 39 API/database). Migrations: `Initial`, `EnableRowLevelSecurity`, `AddPayments`,
-`AddTeaching`, `ClassroomTools`, all applied to the local database. Everything below was checked in a real browser unless marked otherwise.
+`main` at `afe72e2` plus **uncommitted Phase 3 work** (see below). 57 tests pass (14 unit + 43 API/database). Migrations: `Initial`,
+`EnableRowLevelSecurity`, `AddPayments`, `AddTeaching`, `ClassroomTools`, `Assessments`, all applied to the local database. Everything below was checked in a real browser unless marked otherwise.
 
 | Commit | Feature |
 |---|---|
@@ -13,8 +13,13 @@ Working notes for whoever picks this up next (human or Claude). Rules and how-to
 | `026f3dc` | **Fees** (owner): per-family paid (green) / pending (red, amount) using the class's current fee minus payments; mark paid / undo; gentle reminder (alert + email) listing child, class and amount, max once per 24 h. API project moved under `src` in the `.sln` |
 | `b8cc3ea` | **Teacher view, phase 1**: teacher logins (owner invites from Families), teachers see only their classes; roster with student notes; homework with PDF attachments (stored in Postgres behind `IFileStore`); teacher-owned curricula shared across classes with per-class progress; after-class wrap-up (attendance, topics covered/partly, note optionally shared, homework). Parent "Homework & progress" page per child and class |
 | `e1e703e` | **Teacher view, phase 2**: homework hand-in grid (done/late/missing; parents see only their child); progress check-ins (on track / needs attention / excelling, private unless shared, history kept); class messages to families; reusable PDFs on curriculum topics. Fixed curriculum editor hiding topic titles |
+| *(uncommitted)* | **Phase 3, scores and term report**: teachers add tests per class (Tests tab), enter scores, and release them to families (alert without marks; parents see only their own child). Printable **term report** per student and class (attendance %, homework %, topics covered, released scores, shared check-ins), the same view for teacher, owner and parent, with print styles. Links: "Term report" on the roster and on the parent's class page |
 
 ## Not verified yet
+- **Phase 3 print output**: the print dialog isn't reachable from Claude's browser pane. Print styles are generated and the screen/phone layouts
+  were checked, but look at Print preview / Save as PDF once, in light and dark mode.
+- **Phase 3 with real attendance and homework data**: the seeded term has no past lessons, so the report's attendance/homework figures
+  are covered by tests but were only seen as "Not marked yet" in the browser.
 - **Phone-width layouts** of the teacher pages, Fees, and the parent "Homework & progress" page (built responsive, not looked at).
 - **Owner using the teacher pages** (Lessons button on a class card): covered by tests, not clicked through.
 - **Emails** (fee reminders, sign-in links, invites): Mailpit can't be pulled on this laptop (corporate TLS inspection), so emails fail
@@ -32,8 +37,8 @@ Working notes for whoever picks this up next (human or Claude). Rules and how-to
 - Files are in Postgres (`attachment_blobs`). Move to S3/Azure Blob by adding another `IFileStore` when volume grows.
 
 ## Next steps (suggested)
-1. **Phase 3, progress reporting:** tests/scores per class, a printable term report per student (attendance, homework rate,
-   topics covered, latest check-ins), AI-drafted report comments the teacher approves (roadmap Phase 4).
+1. **AI-drafted report comments** the teacher approves (roadmap Phase 4), plus a teacher-written overall comment on the term report
+   (today the report shows shared check-ins). Optional: a score trend chart; a "report for every student" print-all.
 2. **Makeup classes**: book an absent student into a spare seat in another session (roadmap Phase 3).
 3. Look at the new screens at phone width; add Playwright end-to-end tests for the main flows per role.
 4. Generate the TypeScript API client from OpenAPI instead of hand-written types in `web/src/api.ts`.

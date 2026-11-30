@@ -140,6 +140,23 @@ export interface Learning {
   progress: Progress | null; announcements: Announcement[] | null
 }
 
+// ---------- Scores and term report ----------
+export interface Assessment {
+  id: string; title: string; date: string; maxScore: number; shared: boolean
+  scores: { studentId: string; score: number }[]; averagePercent: number | null
+}
+export interface TermReport {
+  centreName: string; studentName: string; yearLevel: string | null; classTitle: string; subject: string; teacherName: string
+  startDate: string; endDate: string; sessionsHeld: number; sessionsTotal: number; generatedAt: string
+  attendance: { present: number; late: number; absent: number; ratePercent: number | null }
+  homework: { done: number; late: number; missing: number; ratePercent: number | null }
+  curriculum: { title: string; covered: number; partial: number; total: number; topics: { title: string; status: TopicStatus }[] } | null
+  results: { title: string; date: string; score: number; maxScore: number; percent: number | null }[]
+  checkIns: Progress[]
+}
+/** 18 -> "18", 17.5 -> "17.5" */
+export const num = (n: number) => String(Math.round(n * 100) / 100)
+
 export interface FeeLine {
   enrolmentId: string; studentId: string; studentName: string; classId: string; classTitle: string; priceNote: string
   feeCents: number; paidCents: number; outstandingCents: number; lastPaymentId: string | null

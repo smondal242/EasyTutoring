@@ -1,8 +1,8 @@
-import { useNavigate, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BookOpen, Megaphone, MessageSquareText, NotebookPen, UserCheck } from 'lucide-react'
+import { ArrowLeft, BookOpen, FileText, Megaphone, MessageSquareText, NotebookPen, UserCheck } from 'lucide-react'
 import { api, fmtDateTime, type Learning } from '../api'
-import { tq, useSlug } from '../hooks'
+import { base, tq, useSlug } from '../hooks'
 import { Avatar, Button, Card, Empty, ErrorBox, Loading, PageTitle } from '../ui'
 import { HomeworkCard, HomeworkStatusBadge, ProgressBadge, TopicList, TopicProgressBar } from '../teaching'
 
@@ -24,7 +24,10 @@ export default function Learn() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <Button variant="ghost" size="sm" className="-ml-2" onClick={() => nav(-1)}><ArrowLeft />Back</Button>
-      <PageTitle sub={`${l.studentName} · with ${l.teacherName}`}>{l.classTitle}</PageTitle>
+      <PageTitle sub={`${l.studentName} · with ${l.teacherName}`}
+        action={<Button asChild variant="outline" size="sm"><Link to={`${base(slug)}/report/${l.seriesId}/${l.studentId}`}><FileText />Term report</Link></Button>}>
+        {l.classTitle}
+      </PageTitle>
 
       <div className="grid gap-4 sm:grid-cols-2">
         <Card className="animate-rise p-4">

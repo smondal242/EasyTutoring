@@ -135,6 +135,24 @@
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @keyframes shimmer { 100% { transform: translateX(100%); } }
 
+/* Paper is always light, even when the screen is in dark mode. */
+@media print {
+  @page { margin: 14mm; }
+  html.dark { color-scheme: light; }
+  .dark {
+    --background: oklch(1 0 0); --foreground: oklch(0.21 0.025 270);
+    --card: oklch(1 0 0); --card-foreground: oklch(0.21 0.025 270);
+    --muted: oklch(0.96 0.006 270); --muted-foreground: oklch(0.5 0.02 270);
+    --border: oklch(0.915 0.008 270);
+    --primary-soft: oklch(0.955 0.03 277); --primary-soft-foreground: oklch(0.42 0.2 277);
+    --success-soft: oklch(0.95 0.05 160); --success-soft-foreground: oklch(0.4 0.11 160);
+    --warning-soft: oklch(0.96 0.06 85); --warning-soft-foreground: oklch(0.45 0.11 70);
+    --danger-soft: oklch(0.96 0.03 20); --danger-soft-foreground: oklch(0.48 0.19 22);
+  }
+  body { background: white; }
+  body::before { display: none; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, ::before, ::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
