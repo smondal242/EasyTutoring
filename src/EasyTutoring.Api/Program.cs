@@ -55,6 +55,10 @@ builder.Services.AddScoped<MagicLinkService>();
 builder.Services.AddScoped<EnrolmentService>();
 builder.Services.AddScoped<ClassService>();
 builder.Services.AddScoped<FeeService>();
+builder.Services.AddScoped<TeachingAccess>();
+builder.Services.AddScoped<IFileStore, DbFileStore>();
+builder.Services.AddScoped<TeachingService>();
+builder.Services.AddScoped<CurriculumService>();
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
     builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 else
@@ -94,6 +98,7 @@ var api = app.MapGroup("/api");
 AuthEndpoints.Map(api, app.Environment);
 var tenant = api.MapGroup("/c/{slug}").RequireAuthorization().AddEndpointFilter<TenantEndpointFilter>();
 TenantEndpoints.Map(tenant);
+TeachingEndpoints.Map(tenant);
 api.Map("/{**rest}", () => Results.NotFound());
 
 // Production: the built SPA (web/dist) is copied to wwwroot, so API and UI share one origin and one container.

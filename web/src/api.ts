@@ -67,6 +67,71 @@ export interface Analytics {
   classes: { classId: string; title: string; capacity: number; enrolled: number; waitlistCount: number; fillRate: number }[]
 }
 
+/** "Priya" from "Priya Parent", but "Ms Chen" stays whole (a title on its own is not a name). */
+export const firstName = (name: string) => {
+  const parts = name.trim().split(/\s+/)
+  return /^(mr|mrs|ms|miss|mx|dr|prof)\.?$/i.test(parts[0] ?? '') ? name.trim() : (parts[0] || name)
+}
+
+/** Multipart upload (one file under the field name "file"); the browser sets the multipart Content-Type. */
+export async function upload<T = unknown>(path: string, file: File): Promise<T> {
+  const body = new FormData()
+  body.append('file', file)
+  const res = await fetch(`/api${path}`, {
+    method: 'POST', credentials: 'same-origin', body,
+    headers: { 'X-Requested-With': 'easytutoring-web' },
+  })
+  if (!res.ok) {
+    let message = res.status === 413 ? 'That file is too large.' : 'Upload failed. Please try again.'
+    try { message = (await res.json()).message ?? message } catch { /* non-JSON */ }
+    throw new ApiError(res.status, 'upload_failed', message)
+  }
+  return res.json() as Promise<T>
+}
+export const fileUrl = (slug: string, id: string, download = false) => `/api/c/${slug}/attachments/${id}${download ? '?download=true' : ''}`
+export const fileSize = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
+/** "Mon 3 Mar" for a yyyy-mm-dd calendar date. */
+export const fmtDate = (d: string) =>
+  new Intl.DateTimeFormat('en-AU', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' }).format(new Date(`${d}T00:00:00Z`))
+
+// ---------- Teaching ----------
+export interface TeacherInfo { id: string; name: string; bio: string | null; photoUrl: string | null; hasLogin: boolean; email: string | null }
+export interface TeachClass {
+  id: string; title: string; subject: string; dayOfWeek: string; startTime: string; durationMinutes: number; room: string | null
+  teacherName: string; enrolled: number; curriculumId: string | null; curriculumTitle: string | null
+  topicsCovered: number; topicsTotal: number; currentWeek: number; totalWeeks: number; pendingWrapUps: number; nextSessionAt: string | null
+}
+export interface TeachSession { sessionId: string; seriesId: string; classTitle: string; startsAt: string; endsAt: string; room: string | null; wrappedUp: boolean }
+export interface TeachOverview { classes: TeachClass[]; upcoming: TeachSession[]; needsWrapUp: TeachSession[] }
+export interface RosterStudent { studentId: string; firstName: string; yearLevel: string | null; notes: string | null; parentFirstNames: string; present: number; late: number; absent: number }
+export interface SessionRow { sessionId: string; startsAt: string; endsAt: string; status: string; isPast: boolean; wrappedUp: boolean }
+export type TopicStatus = 'Covered' | 'Partial' | null
+export interface TopicRow { id: string; position: number; title: string; details: string | null; plannedWeek: number | null; status: TopicStatus; updatedAt: string | null }
+export interface ClassCurriculum { id: string; title: string; canEdit: boolean; covered: number; partial: number; total: number; behind: number; topics: TopicRow[] }
+export interface AttachmentInfo { id: string; fileName: string; sizeBytes: number }
+export interface HomeworkItem { id: string; seriesId: string; sessionId: string | null; title: string; instructions: string | null; dueDate: string | null; createdAt: string; attachments: AttachmentInfo[] }
+export interface CurriculumOption { id: string; title: string; subject: string; teacherName: string }
+export interface TeachClassDetail {
+  class: TeachClass; roster: RosterStudent[]; sessions: SessionRow[]; curriculum: ClassCurriculum | null
+  homework: HomeworkItem[]; assignableCurricula: CurriculumOption[]
+}
+export type AttendanceStatus = 'Present' | 'Late' | 'Absent'
+export interface WrapUp {
+  sessionId: string; seriesId: string; classTitle: string; startsAt: string; wrappedUp: boolean
+  students: { studentId: string; firstName: string; notes: string | null; status: AttendanceStatus | null }[]
+  topics: TopicRow[]; note: string | null; shareNoteWithParents: boolean
+  coveredTopicIds: string[]; partialTopicIds: string[]; homework: HomeworkItem[]
+}
+export interface CurriculumSummary { id: string; title: string; subject: string; description: string | null; teacherId: string; teacherName: string; canEdit: boolean; topicCount: number; usedBy: string[] }
+export interface CurriculumDetail { id: string; title: string; subject: string; description: string | null; teacherId: string; teacherName: string; canEdit: boolean; topics: TopicRow[]; usedBy: string[] }
+export interface Learning {
+  studentId: string; studentName: string; seriesId: string; classTitle: string; teacherName: string
+  homework: HomeworkItem[]
+  curriculum: { title: string; covered: number; total: number; currentWeek: number; totalWeeks: number; topics: TopicRow[] } | null
+  notes: { sessionStartsAt: string; note: string }[]
+  present: number; late: number; absent: number
+}
+
 export interface FeeLine {
   enrolmentId: string; studentId: string; studentName: string; classId: string; classTitle: string; priceNote: string
   feeCents: number; paidCents: number; outstandingCents: number; lastPaymentId: string | null

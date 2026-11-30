@@ -112,7 +112,9 @@ public sealed class FeeService(AppDbContext db, TenantContext tenant, TimeProvid
         }
 
         var centre = await db.Tenants.Where(t => t.Id == tenant.TenantId).Select(t => t.Name).FirstAsync(ct);
-        var firstName = family.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? family.Name;
+        var words = family.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var firstName = words.Length > 1 && words[0].TrimEnd('.').ToLowerInvariant() is "mr" or "mrs" or "ms" or "miss" or "mx" or "dr" or "prof"
+            ? family.Name : words.FirstOrDefault() ?? family.Name;
         var items = owing.Select(l => l.PaidCents > 0
             ? $"{l.StudentName}, {l.ClassTitle}: {Money(l.OutstandingCents)} still to pay of {Money(l.FeeCents)} {l.PriceNote}"
             : $"{l.StudentName}, {l.ClassTitle}: {Money(l.OutstandingCents)} {l.PriceNote}").ToList();

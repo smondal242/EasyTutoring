@@ -137,6 +137,10 @@ public sealed class DbFixture : IAsyncLifetime
         services.AddScoped<EnrolmentService>();
         services.AddScoped<ClassService>();
         services.AddScoped<FeeService>();
+        services.AddScoped<TeachingAccess>();
+        services.AddScoped<IFileStore, DbFileStore>();
+        services.AddScoped<TeachingService>();
+        services.AddScoped<CurriculumService>();
         return services.BuildServiceProvider();
     }
 

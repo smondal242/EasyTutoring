@@ -39,10 +39,14 @@ Then open **http://localhost:5173** and sign in as `owner@sunrise.test` (see [se
 ## Seeded accounts
 Sign in by email link, no passwords. In development the link is shown on screen (and in Mailpit at http://localhost:8025 if running).
 
-| Centre | Owner | Parents |
-|---|---|---|
-| Sunrise Tutoring | `owner@sunrise.test` | `parent1@sunrise.test` (Mia, Leo), `parent2@sunrise.test` (Zoe) |
-| Bright Minds Academy | `owner@brightminds.test` | `parent1@brightminds.test`, `parent2@brightminds.test` |
+| Centre | Owner | Teachers | Parents |
+|---|---|---|---|
+| Sunrise Tutoring | `owner@sunrise.test` | `teacher1@sunrise.test` (Ms Chen: Year 5 & 8 Maths), `teacher2@sunrise.test` (Mr Patel: Year 5 English) | `parent1@sunrise.test` (Mia, Leo), `parent2@sunrise.test` (Zoe) |
+| Bright Minds Academy | `owner@brightminds.test` | `teacher1@brightminds.test`, `teacher2@brightminds.test` | `parent1@brightminds.test`, `parent2@brightminds.test` |
+
+Teachers see only their own classes: roster (with student notes), homework with PDF attachments, the class curriculum and
+progress, and an after-class wrap-up (attendance, topics covered, a note that can be shared with parents, homework).
+Year 5 Maths comes with a sample curriculum. Parents see homework, progress and shared notes under each child's class.
 
 "Year 5 Maths" has capacity 2 and is already full. Try the waitlist as `parent1@sunrise.test`: join Leo to the waitlist, then cancel Mia's place;
 Leo is offered the seat and can accept it.

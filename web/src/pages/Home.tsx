@@ -1,16 +1,18 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { BookOpen, CalendarX2, Clock, Gauge, Hourglass, MapPin, Plus, Sparkles, TrendingUp, Wallet, X } from 'lucide-react'
-import { api, dayKey, dayParts, fmtDateTime, fmtTime, greeting, money, to12h, type Analytics, type CalendarItem, type Student } from '../api'
+import { api, dayKey, dayParts, fmtDateTime, fmtTime, greeting, money, to12h, type Analytics, type CalendarItem, type Student, firstName } from '../api'
 import { useAction } from '../actions'
 import { base, tq, useMe, useSlug } from '../hooks'
 import { Avatar, Badge, Button, Card, CapacityBar, Empty, ErrorBox, Loading, PageTitle, StatTile, useConfirm } from '../ui'
+import TeachHome from './teach/TeachHome'
+import { useLearning } from './Learn'
 
 export default function Home() {
   const slug = useSlug()
   const me = useMe()
   const role = me.data?.tenants.find(t => t.slug === slug)?.role
-  return role === 'Owner' ? <OwnerToday /> : <ParentHome />
+  return role === 'Owner' ? <OwnerToday /> : role === 'Teacher' ? <TeachHome /> : <ParentHome />
 }
 
 // ---------------- Parent: "what are my kids booked into" ----------------
@@ -20,6 +22,10 @@ function ParentHome() {
   const act = useAction(slug)
   const confirm = useConfirm()
   const students = useQuery({ queryKey: tq(slug, 'students'), queryFn: () => api<Student[]>(`/c/${slug}/students`) })
+  const learning = useLearning(slug)
+  const weekAgo = Date.now() - 7 * 86400_000
+  const newHomework = (studentId: string, seriesId: string) =>
+    learning.data?.find(l => l.studentId === studentId && l.seriesId === seriesId)?.homework.filter(h => new Date(h.createdAt).getTime() > weekAgo).length ?? 0
 
   if (students.isLoading) return <Loading />
   if (students.error) return <ErrorBox error={students.error} />
@@ -29,7 +35,7 @@ function ParentHome() {
     <div className="space-y-5">
       <PageTitle sub="Everything your children are booked into, in one place."
         action={<Button asChild variant="soft" className="hidden sm:inline-flex"><Link to={`${base(slug)}/classes`}><Plus />Browse classes</Link></Button>}>
-        {greeting()}, {me.data?.name.split(' ')[0]}
+        {greeting()}, {firstName(me.data?.name ?? '')}
       </PageTitle>
 
       {kids.length === 0 && <Empty title="No children linked yet" hint="Your centre adds your children to your account." />}
@@ -64,10 +70,14 @@ function ParentHome() {
                   <div className="grid size-12 shrink-0 place-items-center rounded-xl bg-primary-soft text-center leading-none text-primary-soft-foreground">
                     <span><span className="block text-[10px] font-bold uppercase">{e.dayOfWeek.slice(0, 3)}</span><span className="tabular text-sm font-bold">{to12h(e.startTime).replace(' ', '')}</span></span>
                   </div>
-                  <div className="min-w-0 flex-1">
+                  <Link to={`${base(slug)}/learn/${e.seriesId}/${k.id}`} className="min-w-0 flex-1 rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring/40">
                     <p className="truncate font-semibold">{e.title}</p>
                     <p className="truncate text-sm text-muted-foreground">with {e.teacherName}</p>
-                  </div>
+                    <p className="mt-1 flex flex-wrap items-center gap-2 text-sm font-semibold text-primary">
+                      <span className="group-hover:underline">Homework & progress →</span>
+                      {newHomework(k.id, e.seriesId) > 0 && <Badge tone="primary">{newHomework(k.id, e.seriesId)} new</Badge>}
+                    </p>
+                  </Link>
                   <Button size="sm" variant="ghost" className="text-muted-foreground hover:text-danger-soft-foreground" disabled={act.isPending}
                     onClick={async () => {
                       if (await confirm({ title: `Cancel ${k.firstName}'s place?`, description: `${k.firstName} will be removed from ${e.title}. If there is a waitlist, the seat goes to the next family.`, confirmText: 'Cancel place', destructive: true }))
@@ -121,7 +131,7 @@ function OwnerToday() {
     <div className="space-y-6">
       <PageTitle sub="Here is how your centre looks right now."
         action={<Button asChild className="hidden sm:inline-flex"><Link to={`${base(slug)}/classes/new`}><Plus />New class</Link></Button>}>
-        {greeting()}, {me.data?.name.split(' ')[0]}
+        {greeting()}, {firstName(me.data?.name ?? '')}
       </PageTitle>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

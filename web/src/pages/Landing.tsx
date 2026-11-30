@@ -1,3 +1,4 @@
+import { firstName } from '../api'
 import { Link, Navigate } from 'react-router-dom'
 import { ChevronRight, GraduationCap } from 'lucide-react'
 import { useMe } from '../hooks'
@@ -13,7 +14,7 @@ export default function Landing() {
     <main className="mx-auto max-w-md space-y-4 px-4 py-12">
       <div className="animate-rise text-center">
         <Avatar name={me.data.name} size={64} className="mx-auto mb-4" />
-        <h1 className="text-2xl font-bold tracking-tight">Hi {me.data.name.split(' ')[0]}</h1>
+        <h1 className="text-2xl font-bold tracking-tight">Hi {firstName(me.data.name)}</h1>
         <p className="mt-1 text-muted-foreground">Choose a centre to continue</p>
       </div>
       {tenants.length === 0 && <Empty title="You are not linked to a centre yet" hint="Ask your centre to add your email address." icon={GraduationCap} />}

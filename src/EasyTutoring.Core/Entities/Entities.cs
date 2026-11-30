@@ -51,6 +51,8 @@ public class Teacher : TenantEntity
     public string Name { get; set; } = "";
     public string? Bio { get; set; }
     public string? PhotoUrl { get; set; }
+    /// <summary>The login linked to this teacher profile (set when the owner invites them to sign in).</summary>
+    public Guid? UserId { get; set; }
 }
 
 public enum ClassStatus { Active = 1, Archived = 2 }
@@ -71,6 +73,8 @@ public class ClassSeries : TenantEntity
     public DateOnly EndDate { get; set; }
     public string? Room { get; set; }
     public ClassStatus Status { get; set; } = ClassStatus.Active;
+    /// <summary>The curriculum this class follows (owned by a teacher; can be shared by several classes).</summary>
+    public Guid? CurriculumId { get; set; }
 }
 
 public enum SessionStatus { Scheduled = 1, Cancelled = 2 }
@@ -140,6 +144,93 @@ public class Notification : TenantEntity
     public string Body { get; set; } = "";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset? ReadAt { get; set; }
+}
+
+// ---- Teaching: homework, files, curriculum, lessons, attendance ----
+
+public class Homework : TenantEntity
+{
+    public Guid SeriesId { get; set; }
+    /// <summary>The lesson it was set in, when set from the after-class wrap-up.</summary>
+    public Guid? SessionId { get; set; }
+    public string Title { get; set; } = "";
+    public string? Instructions { get; set; }
+    public DateOnly? DueDate { get; set; }
+    public Guid? CreatedByUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+    public DateTimeOffset? UpdatedAt { get; set; }
+}
+
+/// <summary>File metadata. The bytes live in <see cref="AttachmentBlob"/> (same Id) so listing never loads content.</summary>
+public class Attachment : TenantEntity
+{
+    public Guid HomeworkId { get; set; }
+    public string FileName { get; set; } = "";
+    public string ContentType { get; set; } = "application/pdf";
+    public long SizeBytes { get; set; }
+    public Guid? UploadedByUserId { get; set; }
+    public DateTimeOffset UploadedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>File content, stored in Postgres for now (tenant-isolated and backed up with everything else).</summary>
+public class AttachmentBlob : TenantEntity
+{
+    public byte[] Content { get; set; } = [];
+}
+
+/// <summary>A teacher's plan for a course: an ordered list of topics. Several classes can follow one curriculum.</summary>
+public class Curriculum : TenantEntity
+{
+    public Guid TeacherId { get; set; }
+    public string Title { get; set; } = "";
+    public string Subject { get; set; } = "";
+    public string? Description { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public class CurriculumTopic : TenantEntity
+{
+    public Guid CurriculumId { get; set; }
+    public int Position { get; set; }
+    public string Title { get; set; } = "";
+    public string? Details { get; set; }
+    /// <summary>Teaching week (1-based) the topic is planned for, used for "on track / behind".</summary>
+    public int? PlannedWeek { get; set; }
+}
+
+public enum TopicStatus { Partial = 1, Covered = 2 }
+
+/// <summary>How far one class has got through one topic (progress is per class, not per curriculum).</summary>
+public class TopicProgress : TenantEntity
+{
+    public Guid SeriesId { get; set; }
+    public Guid TopicId { get; set; }
+    public TopicStatus Status { get; set; }
+    public Guid? SessionId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>The after-class wrap-up for one session: what was covered and a note.</summary>
+public class LessonLog : TenantEntity
+{
+    public Guid SessionId { get; set; }
+    public Guid SeriesId { get; set; }
+    public string? Note { get; set; }
+    public bool ShareNoteWithParents { get; set; }
+    public List<Guid> CoveredTopicIds { get; set; } = [];
+    public List<Guid> PartialTopicIds { get; set; } = [];
+    public Guid? AuthorUserId { get; set; }
+    public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public enum AttendanceStatus { Present = 1, Late = 2, Absent = 3 }
+
+public class Attendance : TenantEntity
+{
+    public Guid SessionId { get; set; }
+    public Guid StudentId { get; set; }
+    public AttendanceStatus Status { get; set; }
+    public DateTimeOffset RecordedAt { get; set; } = DateTimeOffset.UtcNow;
 }
 
 /// <summary>Append-only history; feeds analytics now and AI features later.</summary>

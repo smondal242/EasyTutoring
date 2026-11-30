@@ -28,6 +28,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
     public DbSet<Enrolment> Enrolments => Set<Enrolment>();
     public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
     public DbSet<Payment> Payments => Set<Payment>();
+    public DbSet<Homework> Homework => Set<Homework>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<AttachmentBlob> AttachmentBlobs => Set<AttachmentBlob>();
+    public DbSet<Curriculum> Curricula => Set<Curriculum>();
+    public DbSet<CurriculumTopic> CurriculumTopics => Set<CurriculumTopic>();
+    public DbSet<TopicProgress> TopicProgress => Set<TopicProgress>();
+    public DbSet<LessonLog> LessonLogs => Set<LessonLog>();
+    public DbSet<Attendance> Attendance => Set<Attendance>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<DomainEvent> DomainEvents => Set<DomainEvent>();
 
@@ -35,7 +43,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
     public static readonly string[] TenantTables =
     [
         "teachers", "class_series", "class_sessions", "students", "student_guardians",
-        "enrolments", "waitlist_entries", "notifications", "domain_events", "payments"
+        "enrolments", "waitlist_entries", "notifications", "domain_events", "payments",
+        "homework", "attachments", "attachment_blobs", "curricula", "curriculum_topics", "topic_progress", "lesson_logs", "attendance"
     ];
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
@@ -61,6 +70,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         b.Entity<WaitlistEntry>().HasIndex(x => new { x.StudentId, x.SeriesId }).IsUnique()
             .HasFilter("status IN ('Waiting','Offered')");
         b.Entity<Payment>().HasIndex(x => new { x.TenantId, x.EnrolmentId });
+        b.Entity<Teacher>().HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("user_id IS NOT NULL");
+        b.Entity<Homework>().ToTable("homework").HasIndex(x => new { x.TenantId, x.SeriesId, x.CreatedAt });
+        b.Entity<Attachment>().HasIndex(x => new { x.TenantId, x.HomeworkId });
+        b.Entity<AttachmentBlob>().ToTable("attachment_blobs");
+        b.Entity<Curriculum>().ToTable("curricula").HasIndex(x => new { x.TenantId, x.TeacherId });
+        b.Entity<CurriculumTopic>().HasIndex(x => new { x.TenantId, x.CurriculumId, x.Position });
+        b.Entity<TopicProgress>().ToTable("topic_progress").HasIndex(x => new { x.SeriesId, x.TopicId }).IsUnique();
+        b.Entity<LessonLog>().HasIndex(x => x.SessionId).IsUnique();
+        b.Entity<LessonLog>().HasIndex(x => new { x.TenantId, x.SeriesId });
+        b.Entity<Attendance>().ToTable("attendance").HasIndex(x => new { x.SessionId, x.StudentId }).IsUnique();
+        b.Entity<Attendance>().HasIndex(x => new { x.TenantId, x.StudentId });
         b.Entity<Notification>().HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
         b.Entity<DomainEvent>().HasIndex(x => new { x.TenantId, x.OccurredAt });
         b.Entity<DomainEvent>().Property(x => x.PayloadJson).HasColumnType("jsonb");
@@ -91,6 +111,32 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         Fk<Payment, Tenant>(x => x.TenantId);
         Fk<Payment, Enrolment>(x => x.EnrolmentId);
         Fk<Payment, AppUser>(x => x.RecordedByUserId);
+        Fk<Teacher, AppUser>(x => x.UserId);
+        Fk<ClassSeries, Curriculum>(x => x.CurriculumId);
+        Fk<Homework, Tenant>(x => x.TenantId);
+        Fk<Homework, ClassSeries>(x => x.SeriesId);
+        Fk<Homework, ClassSession>(x => x.SessionId);
+        Fk<Homework, AppUser>(x => x.CreatedByUserId);
+        Fk<Attachment, Tenant>(x => x.TenantId);
+        Fk<Attachment, Homework>(x => x.HomeworkId);
+        Fk<Attachment, AppUser>(x => x.UploadedByUserId);
+        Fk<AttachmentBlob, Tenant>(x => x.TenantId);
+        b.Entity<AttachmentBlob>().HasOne<Attachment>().WithOne().HasForeignKey<AttachmentBlob>(x => x.Id).OnDelete(DeleteBehavior.Cascade);
+        Fk<Curriculum, Tenant>(x => x.TenantId);
+        Fk<Curriculum, Teacher>(x => x.TeacherId);
+        Fk<CurriculumTopic, Tenant>(x => x.TenantId);
+        Fk<CurriculumTopic, Curriculum>(x => x.CurriculumId);
+        Fk<TopicProgress, Tenant>(x => x.TenantId);
+        Fk<TopicProgress, ClassSeries>(x => x.SeriesId);
+        Fk<TopicProgress, ClassSession>(x => x.SessionId);
+        b.Entity<TopicProgress>().HasOne<CurriculumTopic>().WithMany().HasForeignKey(x => x.TopicId).OnDelete(DeleteBehavior.Cascade);
+        Fk<LessonLog, Tenant>(x => x.TenantId);
+        Fk<LessonLog, ClassSession>(x => x.SessionId);
+        Fk<LessonLog, ClassSeries>(x => x.SeriesId);
+        Fk<LessonLog, AppUser>(x => x.AuthorUserId);
+        Fk<Attendance, Tenant>(x => x.TenantId);
+        Fk<Attendance, ClassSession>(x => x.SessionId);
+        Fk<Attendance, Student>(x => x.StudentId);
         Fk<Notification, Tenant>(x => x.TenantId);
         Fk<Notification, AppUser>(x => x.UserId);
         Fk<DomainEvent, Tenant>(x => x.TenantId);
@@ -103,6 +149,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         TenantFilter<Enrolment>(b);
         TenantFilter<WaitlistEntry>(b);
         TenantFilter<Payment>(b);
+        TenantFilter<Homework>(b);
+        TenantFilter<Attachment>(b);
+        TenantFilter<AttachmentBlob>(b);
+        TenantFilter<Curriculum>(b);
+        TenantFilter<CurriculumTopic>(b);
+        TenantFilter<TopicProgress>(b);
+        TenantFilter<LessonLog>(b);
+        TenantFilter<Attendance>(b);
         TenantFilter<Notification>(b);
         TenantFilter<DomainEvent>(b);
     }

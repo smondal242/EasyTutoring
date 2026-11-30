@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { BellRing, CircleAlert, CircleCheck, HandCoins, Undo2, Users, Wallet } from 'lucide-react'
-import { ago, api, money, type FamilyFees, type FeesSummary } from '../api'
+import { ago, api, money, type FamilyFees, type FeesSummary, firstName } from '../api'
 import { useAction } from '../actions'
 import { tq, useSlug } from '../hooks'
 import { Avatar, Badge, Button, Card, Empty, ErrorBox, Loading, PageTitle, StatTile, useConfirm } from '../ui'
@@ -65,7 +65,7 @@ function StatusPill({ f }: { f: FamilyFees }) {
 function FamilyCard({ f, slug }: { f: FamilyFees; slug: string }) {
   const act = useAction(slug)
   const confirm = useConfirm()
-  const first = f.name.split(' ')[0] || f.name
+  const first = firstName(f.name)
   const owing = f.lines.filter(l => l.outstandingCents > 0)
   const remindedRecently = !!f.lastRemindedAt && Date.now() - new Date(f.lastRemindedAt).getTime() < DAY_MS
 

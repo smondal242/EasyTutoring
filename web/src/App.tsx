@@ -10,6 +10,11 @@ import NewClass from './pages/NewClass'
 import Families from './pages/Families'
 import Fees from './pages/Fees'
 import Notifications from './pages/Notifications'
+import Learn from './pages/Learn'
+import { MyClasses } from './pages/teach/TeachHome'
+import TeachClass from './pages/teach/TeachClass'
+import WrapUp from './pages/teach/WrapUp'
+import Curricula, { CurriculumEditor } from './pages/teach/Curricula'
 
 export default function App() {
   const me = useMe()
@@ -31,6 +36,13 @@ export default function App() {
             <Route path="families" element={<Families />} />
             <Route path="fees" element={<Fees />} />
             <Route path="notifications" element={<Notifications />} />
+            <Route path="teach" element={<MyClasses />} />
+            <Route path="teach/:id" element={<TeachClass />} />
+            <Route path="teach/:id/lessons/:sessionId" element={<WrapUp />} />
+            <Route path="curricula" element={<Curricula />} />
+            <Route path="curricula/new" element={<CurriculumEditor />} />
+            <Route path="curricula/:id" element={<CurriculumEditor />} />
+            <Route path="learn/:seriesId/:studentId" element={<Learn />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />
         </>

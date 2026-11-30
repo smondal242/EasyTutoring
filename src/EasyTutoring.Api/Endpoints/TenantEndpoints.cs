@@ -21,6 +21,7 @@ public static class TenantEndpoints
         g.MapGet("/calendar", GetCalendar);
         g.MapGet("/teachers", GetTeachers);
         g.MapPost("/teachers", CreateTeacher);
+        g.MapPost("/teachers/{id:guid}/invite", InviteTeacher);
         g.MapGet("/students", GetStudents);
         g.MapPost("/parents", InviteParent);
         g.MapPost("/classes/{id:guid}/enrol", Enrol);
@@ -233,9 +234,54 @@ public static class TenantEndpoints
 
     // ---------- Teachers ----------
 
-    private static async Task<IResult> GetTeachers(AppDbContext db, CancellationToken ct)
-        => Results.Ok(await db.Teachers.AsNoTracking().OrderBy(t => t.Name)
-            .Select(t => new { t.Id, t.Name, t.Bio, t.PhotoUrl }).ToListAsync(ct));
+    private static async Task<IResult> GetTeachers(AppDbContext db, TenantContext tc, CancellationToken ct)
+        => Results.Ok(await (from t in db.Teachers.AsNoTracking()
+                             join u in db.Users on t.UserId equals u.Id into users
+                             from u in users.DefaultIfEmpty()
+                             orderby t.Name
+                             // Login emails are only shown to the owner.
+                             select new TeacherDto(t.Id, t.Name, t.Bio, t.PhotoUrl, t.UserId != null, tc.IsOwner && u != null ? u.Email : null))
+            .ToListAsync(ct));
+
+    /// <summary>
+    /// Links a teacher profile to a login (creating the user if needed) and emails a sign-in link.
+    /// The owner can link their own account to a profile if they teach too.
+    /// </summary>
+    private static async Task<IResult> InviteTeacher(Guid id, InviteTeacherDto dto, AppDbContext db, TenantContext tc,
+        MagicLinkService magicLink, HttpRequest req, CancellationToken ct)
+    {
+        if (OwnerOnly(tc) is { } denied) return denied;
+        if (string.IsNullOrWhiteSpace(dto.Email) || !dto.Email.Contains('@')) return Err(400, "invalid", "Enter a valid email.");
+        var teacher = await db.Teachers.FirstOrDefaultAsync(t => t.Id == id, ct);
+        if (teacher is null) return Err(404, "not_found", "Teacher not found.");
+
+        var email = dto.Email.Trim().ToLowerInvariant();
+        var tenantId = tc.TenantId!.Value;
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        if (user is null)
+        {
+            user = new AppUser { Email = email, Name = teacher.Name };
+            db.Users.Add(user);
+        }
+        if (await db.Teachers.AnyAsync(t => t.UserId == user.Id && t.Id != id, ct))
+            return Err(409, "conflict", "That email is already linked to another teacher.");
+        var membership = await db.Memberships.FirstOrDefaultAsync(m => m.TenantId == tenantId && m.UserId == user.Id, ct);
+        if (membership is null)
+            db.Memberships.Add(new Membership { TenantId = tenantId, UserId = user.Id, Role = Role.Teacher });
+        else if (membership.Role == Role.Parent)
+            return Err(409, "conflict", "That email belongs to a parent at this centre. Use a different email for teaching.");
+
+        if (teacher.UserId is { } previous && previous != user.Id)
+        {
+            // Re-linking to a new email: the old login loses teacher access here unless it is the owner.
+            var old = await db.Memberships.FirstOrDefaultAsync(m => m.TenantId == tenantId && m.UserId == previous && m.Role == Role.Teacher, ct);
+            if (old is not null) db.Memberships.Remove(old);
+        }
+        teacher.UserId = user.Id;
+        await db.SaveChangesAsync(ct);
+        await magicLink.SendAsync(email, req, ct);
+        return Results.Ok(new { message = $"{teacher.Name} can now sign in with {email}. A sign-in link was sent." });
+    }
 
     private static async Task<IResult> CreateTeacher(CreateTeacherDto dto, AppDbContext db, TenantContext tc, CancellationToken ct)
     {

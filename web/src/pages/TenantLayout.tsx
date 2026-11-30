@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Outlet } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, CalendarDays, GraduationCap, LayoutDashboard, LogOut, Users, Wallet, type LucideIcon } from 'lucide-react'
+import { Bell, BookOpen, CalendarDays, GraduationCap, LayoutDashboard, LibraryBig, LogOut, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { api, type NotificationItem } from '../api'
 import { base, tq, useMe, useSlug } from '../hooks'
 import { Avatar, Loading } from '../ui'
@@ -24,7 +24,14 @@ export default function TenantLayout() {
   if (!tenant) return <Navigate to="/" replace />
 
   const isOwner = tenant.role === 'Owner'
-  const links: { path: string; label: string; icon: LucideIcon }[] = isOwner
+  const links: { path: string; label: string; icon: LucideIcon }[] = tenant.role === 'Teacher'
+    ? [
+        { path: '', label: 'Today', icon: LayoutDashboard },
+        { path: 'teach', label: 'My classes', icon: BookOpen },
+        { path: 'curricula', label: 'Curricula', icon: LibraryBig },
+        { path: 'notifications', label: 'Alerts', icon: Bell },
+      ]
+    : isOwner
     ? [
         { path: '', label: 'Today', icon: LayoutDashboard },
         { path: 'classes', label: 'Classes', icon: CalendarDays },
@@ -58,7 +65,7 @@ export default function TenantLayout() {
           <span className="hero-gradient grid size-10 place-items-center rounded-xl text-white shadow-pop"><GraduationCap className="size-5" /></span>
           <div className="min-w-0">
             <p className="truncate text-sm font-bold leading-tight">{tenant.name}</p>
-            <p className="text-xs text-muted-foreground">{isOwner ? 'Owner workspace' : 'Parent portal'}</p>
+            <p className="text-xs text-muted-foreground">{isOwner ? 'Owner workspace' : tenant.role === 'Teacher' ? 'Teacher workspace' : 'Parent portal'}</p>
           </div>
         </div>
         <nav aria-label="Main" className="mt-6 flex flex-col gap-1">
@@ -92,7 +99,7 @@ export default function TenantLayout() {
           <span className="hero-gradient grid size-9 shrink-0 place-items-center rounded-xl text-white"><GraduationCap className="size-[18px]" /></span>
           <div className="min-w-0">
             <p className="truncate text-sm font-bold leading-tight">{tenant.name}</p>
-            <p className="text-[11px] text-muted-foreground">{isOwner ? 'Owner' : 'Parent'}</p>
+            <p className="text-[11px] text-muted-foreground">{tenant.role}</p>
           </div>
         </div>
         <div className="flex items-center gap-1.5">

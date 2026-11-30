@@ -14,7 +14,11 @@ public static class Seeder
 {
     public static async Task SeedAsync(AppDbContext db, CancellationToken ct = default)
     {
-        if (await db.Tenants.AnyAsync(ct)) return;
+        if (await db.Tenants.AnyAsync(ct))
+        {
+            await EnsureTeachingDemoAsync(db, ct);   // upgrades databases seeded before teacher logins existed
+            return;
+        }
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         var termStart = today.AddDays(((int)DayOfWeek.Monday - (int)today.DayOfWeek + 7) % 7 + 7);
@@ -22,6 +26,62 @@ public static class Seeder
 
         await SeedTenantAsync(db, "sunrise-tutoring", "Sunrise Tutoring (Chatswood)", "sunrise", termStart, termEnd, ct);
         await SeedTenantAsync(db, "bright-minds", "Bright Minds Academy (Strathfield)", "brightminds", termStart, termEnd, ct);
+        await db.SaveChangesAsync(ct);
+        await EnsureTeachingDemoAsync(db, ct);
+    }
+
+    /// <summary>
+    /// Idempotent. For the two demo centres: gives Ms Chen and Mr Patel logins (teacher1@ / teacher2@&lt;centre&gt;.test),
+    /// adds a sample curriculum to Year 5 Maths and a classroom note for Mia. Skips anything that already exists.
+    /// </summary>
+    public static async Task EnsureTeachingDemoAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        var demo = new Dictionary<string, string> { ["sunrise-tutoring"] = "sunrise", ["bright-minds"] = "brightminds" };
+        foreach (var (slug, key) in demo)
+        {
+            var tenant = await db.Tenants.FirstOrDefaultAsync(t => t.Slug == slug, ct);
+            if (tenant is null) continue;
+            var teachers = await db.Teachers.IgnoreQueryFilters().Where(t => t.TenantId == tenant.Id).ToListAsync(ct);
+
+            foreach (var (name, n) in new[] { ("Ms Chen", 1), ("Mr Patel", 2) })
+            {
+                var teacher = teachers.FirstOrDefault(t => t.Name == name);
+                if (teacher is null || teacher.UserId is not null) continue;
+                var email = $"teacher{n}@{key}.test";
+                var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+                if (user is null) { user = new AppUser { Email = email, Name = name }; db.Users.Add(user); }
+                if (!await db.Memberships.AnyAsync(m => m.TenantId == tenant.Id && m.UserId == user.Id, ct))
+                    db.Memberships.Add(new Membership { TenantId = tenant.Id, UserId = user.Id, Role = Role.Teacher });
+                teacher.UserId = user.Id;
+            }
+
+            var chen = teachers.FirstOrDefault(t => t.Name == "Ms Chen");
+            var maths5 = await db.ClassSeries.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(s => s.TenantId == tenant.Id && s.Title == "Year 5 Maths" && s.Status == ClassStatus.Active, ct);
+            if (chen is not null && maths5 is { CurriculumId: null }
+                && !await db.Curricula.IgnoreQueryFilters().AnyAsync(c => c.TenantId == tenant.Id, ct))
+            {
+                var c = new Curriculum
+                {
+                    TenantId = tenant.Id, TeacherId = chen.Id, Title = "Year 5 Maths: Term 1", Subject = "Maths",
+                    Description = "Number sense, fractions and early geometry, aligned to the NSW Stage 3 syllabus."
+                };
+                db.Curricula.Add(c);
+                var topics = new[]
+                {
+                    ("Place value to millions", 1), ("Mental addition and subtraction strategies", 2), ("Multiplication facts and strategies", 3),
+                    ("Long division", 4), ("Introducing fractions", 5), ("Equivalent fractions", 6), ("Adding and subtracting fractions", 7),
+                    ("Decimals and money", 8), ("Angles and 2D shapes", 9), ("Revision and term test", 10),
+                };
+                var pos = 1;
+                foreach (var (title, week) in topics)
+                    db.CurriculumTopics.Add(new CurriculumTopic { TenantId = tenant.Id, CurriculumId = c.Id, Position = pos++, Title = title, PlannedWeek = week });
+                maths5.CurriculumId = c.Id;
+            }
+
+            var mia = await db.Students.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.TenantId == tenant.Id && s.FirstName == "Mia", ct);
+            if (mia is { Notes: null }) mia.Notes = "Peanut allergy. Wears glasses: sit near the front.";
+        }
         await db.SaveChangesAsync(ct);
     }
 

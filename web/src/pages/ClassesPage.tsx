@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, Check, Clock, MapPin, Pencil, Plus, Sparkles, Users } from 'lucide-react'
+import { CalendarDays, Check, Clock, MapPin, NotebookPen, Pencil, Plus, Sparkles, Users } from 'lucide-react'
 import { api, fmtDateTime, fmtRange, money, to12h, type ClassItem, type Student } from '../api'
 import { useAction } from '../actions'
 import { base, tq, useMe, useSlug } from '../hooks'
@@ -85,9 +85,10 @@ function ClassCard({ c, slug, isOwner, names }: { c: ClassItem; slug: string; is
         </div>
 
         {isOwner && (
-          <Button asChild variant="outline" className="w-full">
-            <Link to={`${base(slug)}/classes/${c.id}/edit`}><Pencil />Edit class</Link>
-          </Button>
+          <div className="grid grid-cols-2 gap-2">
+            <Button asChild variant="outline"><Link to={`${base(slug)}/classes/${c.id}/edit`}><Pencil />Edit class</Link></Button>
+            <Button asChild variant="soft"><Link to={`${base(slug)}/teach/${c.id}`}><NotebookPen />Lessons</Link></Button>
+          </div>
         )}
 
         {!isOwner && c.mine.length > 0 && (

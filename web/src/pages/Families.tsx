@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { UserPlus, Users } from 'lucide-react'
-import { api, type Student } from '../api'
+import { GraduationCap, KeyRound, UserPlus, Users } from 'lucide-react'
+import { api, type Student, type TeacherInfo } from '../api'
 import { tq, useSlug } from '../hooks'
 import { Avatar, Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageTitle, inputCls, useToast } from '../ui'
 
@@ -41,6 +41,8 @@ export default function Families() {
           </Card>
         </form>
 
+        <section className="lg:order-last lg:col-span-2"><TeachersCard slug={slug} /></section>
+
         <section>
           <h2 className="mb-3 flex items-center gap-2 text-lg font-bold tracking-tight">Students {students.data && <Badge tone="neutral">{students.data.length}</Badge>}</h2>
           {students.isLoading && <Loading />}
@@ -64,6 +66,54 @@ export default function Families() {
             ))}
           </div>
         </section>
+      </div>
+    </div>
+  )
+}
+
+/** Owner: which teachers can sign in, and an invite form for the rest (or to change a teacher's login email). */
+function TeachersCard({ slug }: { slug: string }) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<TeacherInfo[]>(`/c/${slug}/teachers`) })
+  const [open, setOpen] = useState<string | null>(null)
+  const [email, setEmail] = useState('')
+  const invite = useMutation({
+    mutationFn: (id: string) => api<{ message: string }>(`/c/${slug}/teachers/${id}/invite`, { method: 'POST', body: { email } }),
+    onSuccess: r => { toast(r.message); setOpen(null); setEmail(''); qc.invalidateQueries({ queryKey: ['t', slug] }) },
+    onError: e => toast(e instanceof Error ? e.message : 'Could not invite', 'error'),
+  })
+
+  return (
+    <div>
+      <h2 className="mb-3 flex items-center gap-2 text-lg font-bold tracking-tight"><GraduationCap className="size-5 text-primary" />Teachers</h2>
+      <p className="-mt-2 mb-3 text-sm text-muted-foreground">Teachers who can sign in see their own classes: students, homework, curriculum and lesson wrap-ups. Add new teachers from Add class.</p>
+      {teachers.isLoading && <Loading />}
+      <div className="grid gap-3 md:grid-cols-2">
+        {teachers.data?.map(t => (
+          <Card key={t.id} className="animate-rise p-4">
+            <div className="flex items-center gap-3">
+              <Avatar name={t.name} size={40} />
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold">{t.name}</p>
+                <p className="truncate text-sm text-muted-foreground">{t.hasLogin ? t.email : 'Cannot sign in yet'}</p>
+              </div>
+              {t.hasLogin ? <Badge tone="success">Can sign in</Badge> : null}
+              {open !== t.id && (
+                <Button size="sm" variant={t.hasLogin ? 'ghost' : 'soft'} onClick={() => { setOpen(t.id); setEmail(t.email ?? '') }}>
+                  <KeyRound />{t.hasLogin ? 'Change' : 'Invite'}
+                </Button>
+              )}
+            </div>
+            {open === t.id && (
+              <form className="mt-3 flex flex-col gap-2 border-t pt-3 sm:flex-row" onSubmit={(e: FormEvent) => { e.preventDefault(); invite.mutate(t.id) }}>
+                <input className={inputCls} type="email" required autoFocus value={email} onChange={e => setEmail(e.target.value)} placeholder="teacher@example.com" aria-label={`${t.name}'s email`} />
+                <Button type="submit" loading={invite.isPending}>Send sign-in link</Button>
+                <Button type="button" variant="ghost" onClick={() => setOpen(null)}>Cancel</Button>
+              </form>
+            )}
+          </Card>
+        ))}
       </div>
     </div>
   )
