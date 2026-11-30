@@ -92,6 +92,7 @@ public sealed class CurriculumService(AppDbContext db, TenantContext tenant, Tim
             if (removed.Count > 0)
             {
                 var removedIds = removed.Select(r => r.Id).ToList();
+                await DeleteTopicFilesAsync(removedIds, ct);
                 await db.TopicProgress.Where(p => removedIds.Contains(p.TopicId)).ExecuteDeleteAsync(ct);
                 db.CurriculumTopics.RemoveRange(removed);
             }
@@ -120,6 +121,7 @@ public sealed class CurriculumService(AppDbContext db, TenantContext tenant, Tim
         if (used.Count > 0)
             return new(Outcome.Conflict, Message: $"Still used by {string.Join(", ", used)}. Choose another curriculum for those classes first.");
         var topicIds = await db.CurriculumTopics.Where(t => t.CurriculumId == id).Select(t => t.Id).ToListAsync(ct);
+        await DeleteTopicFilesAsync(topicIds, ct);
         await db.TopicProgress.Where(p => topicIds.Contains(p.TopicId)).ExecuteDeleteAsync(ct);
         await db.CurriculumTopics.Where(t => t.CurriculumId == id).ExecuteDeleteAsync(ct);
         db.Curricula.Remove(c);
@@ -152,8 +154,14 @@ public sealed class CurriculumService(AppDbContext db, TenantContext tenant, Tim
     private async Task<CurriculumDetailDto> DetailAsync(Curriculum c, CancellationToken ct)
     {
         var teacher = await db.Teachers.Where(t => t.Id == c.TeacherId).Select(t => t.Name).FirstAsync(ct);
-        var topics = await db.CurriculumTopics.AsNoTracking().Where(t => t.CurriculumId == c.Id).OrderBy(t => t.Position)
-            .Select(t => new TopicRowDto(t.Id, t.Position, t.Title, t.Details, t.PlannedWeek, null, null)).ToListAsync(ct);
+        var topicRows = await db.CurriculumTopics.AsNoTracking().Where(t => t.CurriculumId == c.Id).OrderBy(t => t.Position).ToListAsync(ct);
+        var ids = topicRows.Select(t => t.Id).ToList();
+        var files = (await db.Attachments.AsNoTracking().Where(a => a.TopicId != null && ids.Contains(a.TopicId.Value))
+                .OrderBy(a => a.UploadedAt).Select(a => new { TopicId = a.TopicId!.Value, Dto = new AttachmentDto(a.Id, a.FileName, a.SizeBytes) })
+                .ToListAsync(ct))
+            .GroupBy(x => x.TopicId).ToDictionary(g => g.Key, g => (IReadOnlyList<AttachmentDto>)g.Select(x => x.Dto).ToList());
+        var topics = topicRows.Select(t => new TopicRowDto(t.Id, t.Position, t.Title, t.Details, t.PlannedWeek, null, null,
+            files.GetValueOrDefault(t.Id) ?? [])).ToList();
         return new CurriculumDetailDto(c.Id, c.Title, c.Subject, c.Description, c.TeacherId, teacher,
             await access.CanEditCurriculumAsync(c, ct), topics, (await UsedByAsync([c.Id], ct)).GetValueOrDefault(c.Id) ?? []);
     }
@@ -162,6 +170,15 @@ public sealed class CurriculumService(AppDbContext db, TenantContext tenant, Tim
         => (await db.ClassSeries.Where(s => s.CurriculumId != null && ids.Contains(s.CurriculumId.Value) && s.Status == ClassStatus.Active)
                 .Select(s => new { Id = s.CurriculumId!.Value, s.Title }).ToListAsync(ct))
             .GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.Select(x => x.Title).OrderBy(x => x).ToList());
+
+    /// <summary>Topic resources (and their bytes) go with the topic.</summary>
+    private async Task DeleteTopicFilesAsync(List<Guid> topicIds, CancellationToken ct)
+    {
+        var fileIds = await db.Attachments.Where(a => a.TopicId != null && topicIds.Contains(a.TopicId.Value)).Select(a => a.Id).ToListAsync(ct);
+        if (fileIds.Count == 0) return;
+        await db.AttachmentBlobs.Where(b => fileIds.Contains(b.Id)).ExecuteDeleteAsync(ct);
+        await db.Attachments.Where(a => fileIds.Contains(a.Id)).ExecuteDeleteAsync(ct);
+    }
 
     private static string? Validate(SaveCurriculumDto dto)
     {

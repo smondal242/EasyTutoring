@@ -161,10 +161,49 @@ public class Homework : TenantEntity
     public DateTimeOffset? UpdatedAt { get; set; }
 }
 
-/// <summary>File metadata. The bytes live in <see cref="AttachmentBlob"/> (same Id) so listing never loads content.</summary>
-public class Attachment : TenantEntity
+public enum HomeworkStatus { Done = 1, Late = 2, Missing = 3 }
+
+/// <summary>Whether one student handed in one piece of homework.</summary>
+public class HomeworkCompletion : TenantEntity
 {
     public Guid HomeworkId { get; set; }
+    public Guid StudentId { get; set; }
+    public HomeworkStatus Status { get; set; }
+    public Guid? MarkedByUserId { get; set; }
+    public DateTimeOffset MarkedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+public enum ProgressFlag { OnTrack = 1, NeedsAttention = 2, Excelling = 3 }
+
+/// <summary>A teacher's check-in on one student in one class. Kept as history; the latest is the current flag.</summary>
+public class ProgressNote : TenantEntity
+{
+    public Guid StudentId { get; set; }
+    public Guid SeriesId { get; set; }
+    public ProgressFlag Flag { get; set; }
+    public string? Comment { get; set; }
+    public bool SharedWithParents { get; set; }
+    public Guid? AuthorUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>A message from the teacher to every family in a class (e.g. "bring a calculator on Thursday").</summary>
+public class Announcement : TenantEntity
+{
+    public Guid SeriesId { get; set; }
+    public string Body { get; set; } = "";
+    public Guid? AuthorUserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>
+/// File metadata. Belongs to exactly one of: a homework, or a curriculum topic (a reusable resource such as a worksheet).
+/// The bytes live in <see cref="AttachmentBlob"/> (same Id) so listing never loads content.
+/// </summary>
+public class Attachment : TenantEntity
+{
+    public Guid? HomeworkId { get; set; }
+    public Guid? TopicId { get; set; }
     public string FileName { get; set; } = "";
     public string ContentType { get; set; } = "application/pdf";
     public long SizeBytes { get; set; }

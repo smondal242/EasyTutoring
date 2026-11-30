@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, BellRing, NotebookPen, CalendarClock, HandCoins, CalendarX, CheckCheck, CircleCheck, CircleX, Hourglass, ListPlus, Sparkles, type LucideIcon } from 'lucide-react'
+import { Bell, BellRing, Megaphone, NotebookPen, TrendingUp, CalendarClock, HandCoins, CalendarX, CheckCheck, CircleCheck, CircleX, Hourglass, ListPlus, Sparkles, type LucideIcon } from 'lucide-react'
 import { api, fmtDateTime, type NotificationItem } from '../api'
 import { tq, useSlug } from '../hooks'
 import { Button, Card, Empty, ErrorBox, Loading, PageTitle } from '../ui'
@@ -12,6 +12,8 @@ const kinds: Record<string, { icon: LucideIcon; cls: string }> = {
   seat_offered: { icon: Sparkles, cls: 'bg-warning-soft text-warning-soft-foreground' },
   offer_expired: { icon: Hourglass, cls: 'bg-muted text-muted-foreground' },
   class_updated: { icon: CalendarClock, cls: 'bg-primary-soft text-primary-soft-foreground' },
+  announcement: { icon: Megaphone, cls: 'bg-primary-soft text-primary-soft-foreground' },
+  progress_update: { icon: TrendingUp, cls: 'bg-success-soft text-success-soft-foreground' },
   homework_set: { icon: NotebookPen, cls: 'bg-primary-soft text-primary-soft-foreground' },
   fee_reminder: { icon: BellRing, cls: 'bg-warning-soft text-warning-soft-foreground' },
   payment_received: { icon: HandCoins, cls: 'bg-success-soft text-success-soft-foreground' },

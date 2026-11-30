@@ -1,19 +1,20 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { AlertTriangle, ArrowLeft, BookOpen, CalendarDays, ClipboardCheck, Clock, FilePlus2, MapPin, NotebookPen, Paperclip, Plus, Users } from 'lucide-react'
-import { api, fmtDateTime, to12h, upload, type HomeworkItem, type TeachClassDetail } from '../../api'
+import { AlertTriangle, ArrowLeft, BookOpen, CalendarDays, ClipboardCheck, Clock, FilePlus2, MapPin, Megaphone, NotebookPen, Paperclip, Plus, Send, Trash2, Users } from 'lucide-react'
+import { api, ago, fmtDateTime, to12h, upload, type HomeworkItem, type HomeworkStatus, type ProgressFlag, type RosterStudent, type TeachClassDetail } from '../../api'
 import { base, tq, useSlug } from '../../hooks'
 import { Avatar, Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageTitle, inputCls, textareaCls, useConfirm, useToast } from '../../ui'
-import { AttachmentLink, HomeworkCard, TopicList, TopicProgressBar } from '../../teaching'
+import { AttachmentLink, HomeworkCard, ProgressBadge, TopicList, TopicProgressBar, homeworkStatusMeta, progressMeta } from '../../teaching'
 import { cn } from '../../lib/utils'
 
-type Tab = 'students' | 'homework' | 'curriculum' | 'lessons'
+type Tab = 'students' | 'homework' | 'curriculum' | 'lessons' | 'messages'
 const tabs: { key: Tab; label: string; icon: typeof Users }[] = [
   { key: 'students', label: 'Students', icon: Users },
   { key: 'homework', label: 'Homework', icon: NotebookPen },
   { key: 'curriculum', label: 'Curriculum', icon: BookOpen },
   { key: 'lessons', label: 'Lessons', icon: CalendarDays },
+  { key: 'messages', label: 'Messages', icon: Megaphone },
 ]
 
 export const useTeachClass = (slug: string, id: string) =>
@@ -56,41 +57,99 @@ export default function TeachClass() {
         </div>
       </div>
 
-      {tab === 'students' && <Students d={d} />}
+      {tab === 'students' && <Students d={d} slug={slug} />}
       {tab === 'homework' && <HomeworkTab d={d} slug={slug} />}
       {tab === 'curriculum' && <CurriculumTab d={d} slug={slug} />}
       {tab === 'lessons' && <Lessons d={d} slug={slug} />}
+      {tab === 'messages' && <Messages d={d} slug={slug} />}
     </div>
   )
 }
 
-function Students({ d }: { d: TeachClassDetail }) {
+function Students({ d, slug }: { d: TeachClassDetail; slug: string }) {
+  const [open, setOpen] = useState<string | null>(null)
   if (d.roster.length === 0) return <Empty title="No students enrolled yet" icon={Users} />
   return (
     <div className="grid gap-3 md:grid-cols-2">
       {d.roster.map(s => {
         const marked = s.present + s.late + s.absent
+        const hw = s.homeworkDone + s.homeworkLate + s.homeworkMissing
         return (
           <Card key={s.studentId} className="animate-rise p-4">
             <div className="flex items-center gap-3">
               <Avatar name={s.firstName} size={44} />
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-2 font-semibold">{s.firstName}{s.yearLevel && <Badge tone="primary">{s.yearLevel}</Badge>}</p>
+                <p className="flex flex-wrap items-center gap-2 font-semibold">{s.firstName}{s.yearLevel && <Badge tone="primary">{s.yearLevel}</Badge>}</p>
                 <p className="truncate text-sm text-muted-foreground">{s.parentFirstNames ? `Parent: ${s.parentFirstNames}` : 'No parent linked'}</p>
               </div>
-              <div className="text-right text-xs">
-                <p className="tabular font-semibold">{marked === 0 ? 'No lessons marked' : `${Math.round(((s.present + s.late) / marked) * 100)}% attended`}</p>
-                {marked > 0 && <p className="text-muted-foreground">{s.present} present · {s.late} late · {s.absent} absent</p>}
-              </div>
+              {s.progress && <ProgressBadge flag={s.progress.flag} className="shrink-0" />}
             </div>
+            <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-lg bg-muted/60 px-3 py-2">
+                <dt className="text-muted-foreground">Attendance</dt>
+                <dd className="tabular font-semibold">{marked === 0 ? 'Not marked yet' : `${Math.round(((s.present + s.late) / marked) * 100)}% · ${s.absent} absent`}</dd>
+              </div>
+              <div className="rounded-lg bg-muted/60 px-3 py-2">
+                <dt className="text-muted-foreground">Homework</dt>
+                <dd className="tabular font-semibold">{hw === 0 ? 'Not marked yet' : `${s.homeworkDone + s.homeworkLate} of ${hw} in${s.homeworkMissing ? ` · ${s.homeworkMissing} missing` : ''}`}</dd>
+              </div>
+            </dl>
             {s.notes && (
               <p className="mt-3 flex items-start gap-2 rounded-lg bg-warning-soft px-3 py-2 text-sm text-warning-soft-foreground">
                 <AlertTriangle className="mt-0.5 size-4 shrink-0" />{s.notes}
               </p>
             )}
+            {s.progress?.comment && open !== s.studentId && (
+              <p className="mt-3 text-sm"><span className="text-muted-foreground">{ago(s.progress.createdAt)}{s.progress.shared ? ' · shared with parents' : ' · private'}: </span>{s.progress.comment}</p>
+            )}
+            {open === s.studentId
+              ? <CheckIn s={s} slug={slug} seriesId={d.class.id} onDone={() => setOpen(null)} />
+              : <Button size="sm" variant="ghost" className="mt-2 -ml-2" onClick={() => setOpen(s.studentId)}>{s.progress ? 'Update progress' : 'Add a progress check-in'}</Button>}
           </Card>
         )
       })}
+    </div>
+  )
+}
+
+function CheckIn({ s, slug, seriesId, onDone }: { s: RosterStudent; slug: string; seriesId: string; onDone: () => void }) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [flag, setFlag] = useState<ProgressFlag>(s.progress?.flag ?? 'OnTrack')
+  const [comment, setComment] = useState('')
+  const [share, setShare] = useState(false)
+  const save = useMutation({
+    mutationFn: () => api<{ message: string }>(`/c/${slug}/teach/classes/${seriesId}/students/${s.studentId}/progress`,
+      { method: 'POST', body: { flag, comment: comment || null, shareWithParents: share } }),
+    onSuccess: r => { toast(r.message); qc.invalidateQueries({ queryKey: ['t', slug] }); onDone() },
+    onError: e => toast(e instanceof Error ? e.message : 'Could not save', 'error'),
+  })
+  const needsReason = share && flag === 'NeedsAttention' && !comment.trim()
+  return (
+    <div className="mt-3 space-y-3 border-t pt-3">
+      <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label={`${s.firstName}'s progress`}>
+        {(Object.keys(progressMeta) as ProgressFlag[]).map(k => {
+          const m = progressMeta[k]
+          return (
+            <button key={k} type="button" role="radio" aria-checked={flag === k} onClick={() => setFlag(k)}
+              className={cn('inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition',
+                flag === k ? cn(m.cls, 'ring-2 ring-current/30') : 'bg-muted text-muted-foreground hover:text-foreground')}>
+              <m.icon className="size-4" />{m.label}
+            </button>
+          )
+        })}
+      </div>
+      <textarea className={textareaCls} rows={2} maxLength={2000} value={comment} onChange={e => setComment(e.target.value)}
+        placeholder={flag === 'NeedsAttention' ? 'What should they work on?' : 'What went well? (optional)'} aria-label="Comment" />
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" className="size-4 accent-[var(--primary)]" checked={share} onChange={e => setShare(e.target.checked)} />
+        Share with {s.parentFirstNames || 'parents'} (they get an alert)
+      </label>
+      {needsReason && <p className="text-xs text-warning-soft-foreground">Add a comment so parents know what to work on.</p>}
+      <div className="flex gap-2">
+        <Button size="sm" loading={save.isPending} disabled={needsReason} onClick={() => save.mutate()}>Save</Button>
+        <Button size="sm" variant="ghost" onClick={onDone}>Cancel</Button>
+      </div>
     </div>
   )
 }
@@ -116,13 +175,21 @@ function HomeworkTab({ d, slug }: { d: TeachClassDetail; slug: string }) {
         ? <HomeworkForm slug={slug} seriesId={d.class.id} families={d.roster.length} onDone={() => setAdding(false)} />
         : <Button onClick={() => setAdding(true)}><Plus />Set homework</Button>}
       {d.homework.length === 0 && !adding && <Empty title="No homework yet" icon={NotebookPen} />}
+      {d.homework.length > 0 && d.roster.length > 0 && <CompletionGrid d={d} slug={slug} />}
       {d.homework.map(h => editing === h.id
         ? <HomeworkForm key={h.id} slug={slug} seriesId={d.class.id} existing={h} onDone={() => setEditing(null)} />
         : <HomeworkCard key={h.id} h={h} slug={slug} onEdit={() => setEditing(h.id)}
             onDelete={async () => {
               if (await confirm({ title: `Delete "${h.title}"?`, description: 'Families will no longer see it, and its files are deleted.', confirmText: 'Delete', destructive: true }))
                 remove.mutate(h.id)
-            }} />)}
+            }}>
+            {(h.completion?.length ?? 0) > 0 && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                {h.completion!.filter(c => c.status !== 'Missing').length} of {d.roster.length} handed in
+                {h.completion!.some(c => c.status === 'Missing') && ` · ${h.completion!.filter(c => c.status === 'Missing').length} missing`}
+              </p>
+            )}
+          </HomeworkCard>)}
     </div>
   )
 }
@@ -202,6 +269,77 @@ export function HomeworkForm({ slug, seriesId, existing, families, onDone }: {
   )
 }
 
+/**
+ * Students down the side, the latest homework across the top. Tap a cell to cycle:
+ * not marked → handed in → late → not handed in → not marked. Each tap saves straight away.
+ */
+function CompletionGrid({ d, slug }: { d: TeachClassDetail; slug: string }) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const cols = d.homework.slice(0, 6)
+  const order: (HomeworkStatus | null)[] = [null, 'Done', 'Late', 'Missing']
+  const [pending, setPending] = useState<Record<string, HomeworkStatus | null>>({})
+  const status = (hwId: string, studentId: string) => {
+    const key = `${hwId}:${studentId}`
+    if (key in pending) return pending[key]
+    return d.homework.find(h => h.id === hwId)?.completion?.find(c => c.studentId === studentId)?.status ?? null
+  }
+  async function cycle(hwId: string, studentId: string) {
+    const next = order[(order.indexOf(status(hwId, studentId)) + 1) % order.length]
+    setPending(p => ({ ...p, [`${hwId}:${studentId}`]: next }))
+    try {
+      await api(`/c/${slug}/teach/homework/${hwId}/completion`, { method: 'POST', body: { marks: [{ studentId, status: next }] } })
+      qc.invalidateQueries({ queryKey: ['t', slug] })
+    } catch (e) {
+      setPending(p => { const c = { ...p }; delete c[`${hwId}:${studentId}`]; return c })
+      toast(e instanceof Error ? e.message : 'Could not save', 'error')
+    }
+  }
+  return (
+    <Card className="animate-rise overflow-hidden">
+      <div className="flex flex-wrap items-center justify-between gap-2 px-5 pt-4">
+        <h3 className="font-semibold">Who handed it in</h3>
+        <p className="flex flex-wrap gap-2 text-xs text-muted-foreground">
+          {(['Done', 'Late', 'Missing'] as HomeworkStatus[]).map(k => (
+            <span key={k} className="inline-flex items-center gap-1"><span className={cn('grid size-5 place-items-center rounded font-bold', homeworkStatusMeta[k].cls)}>{homeworkStatusMeta[k].short}</span>{homeworkStatusMeta[k].label}</span>
+          ))}
+        </p>
+      </div>
+      <p className="px-5 text-xs text-muted-foreground">Tap a box to change it. Saved straight away.</p>
+      <div className="overflow-x-auto px-5 pb-4 pt-3">
+        <table className="min-w-max border-separate border-spacing-1 text-sm">
+          <thead>
+            <tr>
+              <th className="sticky left-0 bg-card text-left font-medium text-muted-foreground">Student</th>
+              {cols.map(h => <th key={h.id} className="max-w-28 truncate px-1 text-center text-xs font-medium text-muted-foreground" title={h.title}>{h.title}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {d.roster.map(s => (
+              <tr key={s.studentId}>
+                <td className="sticky left-0 bg-card pr-3 font-medium">{s.firstName}</td>
+                {cols.map(h => {
+                  const st = status(h.id, s.studentId)
+                  return (
+                    <td key={h.id} className="text-center">
+                      <button type="button" onClick={() => cycle(h.id, s.studentId)}
+                        aria-label={`${s.firstName}, ${h.title}: ${st ? homeworkStatusMeta[st].label : 'not marked'}`}
+                        className={cn('size-9 rounded-lg text-sm font-bold transition hover:ring-2 hover:ring-ring/30',
+                          st ? homeworkStatusMeta[st].cls : 'border border-dashed text-muted-foreground')}>
+                        {st ? homeworkStatusMeta[st].short : ''}
+                      </button>
+                    </td>
+                  )
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </Card>
+  )
+}
+
 // ---------------- Curriculum ----------------
 
 function CurriculumTab({ d, slug }: { d: TeachClassDetail; slug: string }) {
@@ -254,7 +392,7 @@ function CurriculumTab({ d, slug }: { d: TeachClassDetail; slug: string }) {
           ? <p className="mt-3 flex items-center gap-1.5 text-sm font-medium text-warning-soft-foreground"><AlertTriangle className="size-4" />{cur.behind} topic{cur.behind === 1 ? ' is' : 's are'} behind the plan for week {Math.max(1, d.class.currentWeek)}</p>
           : <p className="mt-3 text-sm font-medium text-success-soft-foreground">On track for week {Math.max(1, d.class.currentWeek)}</p>}
       </Card>
-      <Card className="animate-rise px-5 py-2"><TopicList topics={cur.topics} currentWeek={d.class.currentWeek} /></Card>
+      <Card className="animate-rise px-5 py-2"><TopicList topics={cur.topics} currentWeek={d.class.currentWeek} slug={slug} /></Card>
       <Card className="animate-rise space-y-3 p-5">
         <h3 className="text-sm font-semibold">Use a different curriculum</h3>
         {picker}
@@ -296,6 +434,53 @@ function Lessons({ d, slug }: { d: TeachClassDetail; slug: string }) {
         <h3 className="py-2 font-semibold">Coming up</h3>
         {next.length === 0 ? <p className="pb-3 text-sm text-muted-foreground">No more lessons this term.</p> : <ul className="divide-y">{next.slice(0, 12).map(s => <Row key={s.sessionId} s={s} />)}</ul>}
       </Card>
+    </div>
+  )
+}
+
+// ---------------- Messages (announcements) ----------------
+
+function Messages({ d, slug }: { d: TeachClassDetail; slug: string }) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const confirm = useConfirm()
+  const [body, setBody] = useState('')
+  const hasFamilies = d.roster.some(r => r.parentFirstNames)
+  const send = useMutation({
+    mutationFn: () => api<{ message: string }>(`/c/${slug}/teach/classes/${d.class.id}/announcements`, { method: 'POST', body: { body } }),
+    onSuccess: r => { toast(r.message); setBody(''); qc.invalidateQueries({ queryKey: ['t', slug] }) },
+    onError: e => toast(e instanceof Error ? e.message : 'Could not send', 'error'),
+  })
+  const remove = useMutation({
+    mutationFn: (id: string) => api<{ message: string }>(`/c/${slug}/teach/announcements/${id}/delete`, { method: 'POST', body: {} }),
+    onSuccess: r => { toast(r.message); qc.invalidateQueries({ queryKey: ['t', slug] }) },
+  })
+  const list = d.announcements ?? []
+  return (
+    <div className="space-y-4">
+      <Card className="animate-rise space-y-3 p-5">
+        <div>
+          <h3 className="font-semibold">Message every family in {d.class.title}</h3>
+          <p className="text-sm text-muted-foreground">Parents of all {d.roster.length} student{d.roster.length === 1 ? '' : 's'} get an alert. Good for reminders like "bring a calculator".</p>
+        </div>
+        <textarea className={textareaCls} rows={3} maxLength={2000} value={body} onChange={e => setBody(e.target.value)}
+          placeholder="Reminder: test next week on fractions. Please bring a calculator." aria-label="Message" />
+        <Button loading={send.isPending} disabled={!body.trim() || !hasFamilies} onClick={() => send.mutate()}><Send />Send to families</Button>
+        {!hasFamilies && <p className="text-xs text-muted-foreground">No families are enrolled yet.</p>}
+      </Card>
+      {list.length === 0 ? <Empty title="No messages yet" icon={Megaphone} /> : list.map(a => (
+        <Card key={a.id} className="animate-rise flex gap-3 p-4">
+          <Avatar name={a.authorName} size={36} />
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-muted-foreground">{a.authorName} · {fmtDateTime(a.createdAt)}</p>
+            <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{a.body}</p>
+          </div>
+          <Button size="sm" variant="ghost" className="hover:text-danger-soft-foreground" aria-label="Remove message"
+            onClick={async () => { if (await confirm({ title: 'Remove this message?', description: 'It disappears from the class page. Alerts already sent stay in parents\' alert lists.', confirmText: 'Remove', destructive: true })) remove.mutate(a.id) }}>
+            <Trash2 />
+          </Button>
+        </Card>
+      ))}
     </div>
   )
 }

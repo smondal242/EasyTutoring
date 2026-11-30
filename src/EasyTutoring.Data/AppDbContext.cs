@@ -36,6 +36,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
     public DbSet<TopicProgress> TopicProgress => Set<TopicProgress>();
     public DbSet<LessonLog> LessonLogs => Set<LessonLog>();
     public DbSet<Attendance> Attendance => Set<Attendance>();
+    public DbSet<HomeworkCompletion> HomeworkCompletions => Set<HomeworkCompletion>();
+    public DbSet<ProgressNote> ProgressNotes => Set<ProgressNote>();
+    public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<DomainEvent> DomainEvents => Set<DomainEvent>();
 
@@ -44,7 +47,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
     [
         "teachers", "class_series", "class_sessions", "students", "student_guardians",
         "enrolments", "waitlist_entries", "notifications", "domain_events", "payments",
-        "homework", "attachments", "attachment_blobs", "curricula", "curriculum_topics", "topic_progress", "lesson_logs", "attendance"
+        "homework", "attachments", "attachment_blobs", "curricula", "curriculum_topics", "topic_progress", "lesson_logs", "attendance",
+        "homework_completions", "progress_notes", "announcements"
     ];
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
@@ -73,6 +77,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         b.Entity<Teacher>().HasIndex(x => new { x.TenantId, x.UserId }).IsUnique().HasFilter("user_id IS NOT NULL");
         b.Entity<Homework>().ToTable("homework").HasIndex(x => new { x.TenantId, x.SeriesId, x.CreatedAt });
         b.Entity<Attachment>().HasIndex(x => new { x.TenantId, x.HomeworkId });
+        b.Entity<Attachment>().HasIndex(x => new { x.TenantId, x.TopicId });
+        b.Entity<Attachment>().ToTable(t => t.HasCheckConstraint("ck_attachments_one_owner", "(homework_id IS NULL) <> (topic_id IS NULL)"));
+        b.Entity<HomeworkCompletion>().HasIndex(x => new { x.HomeworkId, x.StudentId }).IsUnique();
+        b.Entity<ProgressNote>().HasIndex(x => new { x.TenantId, x.SeriesId, x.StudentId, x.CreatedAt });
+        b.Entity<Announcement>().HasIndex(x => new { x.TenantId, x.SeriesId, x.CreatedAt });
         b.Entity<AttachmentBlob>().ToTable("attachment_blobs");
         b.Entity<Curriculum>().ToTable("curricula").HasIndex(x => new { x.TenantId, x.TeacherId });
         b.Entity<CurriculumTopic>().HasIndex(x => new { x.TenantId, x.CurriculumId, x.Position });
@@ -120,6 +129,18 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         Fk<Attachment, Tenant>(x => x.TenantId);
         Fk<Attachment, Homework>(x => x.HomeworkId);
         Fk<Attachment, AppUser>(x => x.UploadedByUserId);
+        Fk<Attachment, CurriculumTopic>(x => x.TopicId);
+        Fk<HomeworkCompletion, Tenant>(x => x.TenantId);
+        b.Entity<HomeworkCompletion>().HasOne<Homework>().WithMany().HasForeignKey(x => x.HomeworkId).OnDelete(DeleteBehavior.Cascade);
+        Fk<HomeworkCompletion, Student>(x => x.StudentId);
+        Fk<HomeworkCompletion, AppUser>(x => x.MarkedByUserId);
+        Fk<ProgressNote, Tenant>(x => x.TenantId);
+        Fk<ProgressNote, Student>(x => x.StudentId);
+        Fk<ProgressNote, ClassSeries>(x => x.SeriesId);
+        Fk<ProgressNote, AppUser>(x => x.AuthorUserId);
+        Fk<Announcement, Tenant>(x => x.TenantId);
+        Fk<Announcement, ClassSeries>(x => x.SeriesId);
+        Fk<Announcement, AppUser>(x => x.AuthorUserId);
         Fk<AttachmentBlob, Tenant>(x => x.TenantId);
         b.Entity<AttachmentBlob>().HasOne<Attachment>().WithOne().HasForeignKey<AttachmentBlob>(x => x.Id).OnDelete(DeleteBehavior.Cascade);
         Fk<Curriculum, Tenant>(x => x.TenantId);
@@ -157,6 +178,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         TenantFilter<TopicProgress>(b);
         TenantFilter<LessonLog>(b);
         TenantFilter<Attendance>(b);
+        TenantFilter<HomeworkCompletion>(b);
+        TenantFilter<ProgressNote>(b);
+        TenantFilter<Announcement>(b);
         TenantFilter<Notification>(b);
         TenantFilter<DomainEvent>(b);
     }

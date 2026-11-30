@@ -123,6 +123,9 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
         var attendance = await db.Attendance.AsNoTracking()
             .Where(a => sessionIds.Contains(a.SessionId)).ToListAsync(ct);
         var logged = await LoggedSessionIdsAsync(sessionIds, ct);
+        var homework = await HomeworkForAsync([seriesId], 100, null, ct);
+        var completions = homework.SelectMany(h => h.Completion ?? []).ToList();
+        var latestProgress = await LatestProgressAsync(seriesId, studentIds, sharedOnly: false, ct);
 
         var roster = enrolled.Select(s =>
         {
@@ -131,7 +134,9 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
                 .Select(p => p.Name.Split(' ', StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? p.Name).Distinct());
             return new RosterStudentDto(s.Id, s.FirstName, s.YearLevel, s.Notes, parentNames,
                 mine.Count(a => a.Status == AttendanceStatus.Present), mine.Count(a => a.Status == AttendanceStatus.Late),
-                mine.Count(a => a.Status == AttendanceStatus.Absent));
+                mine.Count(a => a.Status == AttendanceStatus.Absent), latestProgress.GetValueOrDefault(s.Id),
+                completions.Count(c => c.StudentId == s.Id && c.Status == "Done"), completions.Count(c => c.StudentId == s.Id && c.Status == "Late"),
+                completions.Count(c => c.StudentId == s.Id && c.Status == "Missing"));
         }).ToList();
 
         var sessionRows = sessions.Select(x => new SessionRowDto(x.Id, x.StartsAt, x.EndsAt, x.Status.ToString(),
@@ -145,7 +150,8 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
                              select new CurriculumOptionDto(c.Id, c.Title, c.Subject, t.Name)).ToListAsync(ct);
 
         return new Res<TeachClassDetailDto>(Outcome.Ok, new TeachClassDetailDto(summary, roster, sessionRows,
-            await ClassCurriculumAsync(series, summary.CurrentWeek, ct), await HomeworkForAsync([seriesId], 100, ct), options));
+            await ClassCurriculumAsync(series, summary.CurrentWeek, ct), homework, options,
+            (await AnnouncementsAsync([seriesId], 50, ct)).Select(x => x.Dto).ToList()));
     }
 
     // ================= Homework and files =================
@@ -199,17 +205,32 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
     {
         var hw = await db.Homework.FirstOrDefaultAsync(h => h.Id == homeworkId, ct);
         if (hw is null || await access.TeachableSeriesAsync(hw.SeriesId, ct) is null) return Outcome.NotFound;
+        if (await db.Attachments.CountAsync(a => a.HomeworkId == homeworkId, ct) >= MaxAttachmentsPerHomework)
+            return new(Outcome.Invalid, Message: $"A homework can have at most {MaxAttachmentsPerHomework} files.");
+        return await SaveFileAsync(new Attachment { HomeworkId = homeworkId }, fileName, content, ct);
+    }
+
+    /// <summary>A reusable resource (worksheet, notes) on a curriculum topic: every class following the curriculum sees it.</summary>
+    public async Task<Res<AttachmentDto>> AddTopicResourceAsync(Guid topicId, string fileName, byte[] content, CancellationToken ct)
+    {
+        var curriculum = await (from t in db.CurriculumTopics join c in db.Curricula on t.CurriculumId equals c.Id
+                                where t.Id == topicId select c).FirstOrDefaultAsync(ct);
+        if (curriculum is null || !await access.CanEditCurriculumAsync(curriculum, ct)) return Outcome.NotFound;
+        if (await db.Attachments.CountAsync(a => a.TopicId == topicId, ct) >= MaxAttachmentsPerHomework)
+            return new(Outcome.Invalid, Message: $"A topic can have at most {MaxAttachmentsPerHomework} files.");
+        return await SaveFileAsync(new Attachment { TopicId = topicId }, fileName, content, ct);
+    }
+
+    private async Task<Res<AttachmentDto>> SaveFileAsync(Attachment a, string fileName, byte[] content, CancellationToken ct)
+    {
         if (content.Length == 0) return new(Outcome.Invalid, Message: "The file is empty.");
         if (content.Length > MaxFileBytes) return new(Outcome.Invalid, Message: "PDFs can be at most 10 MB.");
         if (!IsPdf(content)) return new(Outcome.Invalid, Message: "Only PDF files can be attached.");
-        if (await db.Attachments.CountAsync(a => a.HomeworkId == homeworkId, ct) >= MaxAttachmentsPerHomework)
-            return new(Outcome.Invalid, Message: $"A homework can have at most {MaxAttachmentsPerHomework} files.");
-
-        var a = new Attachment
-        {
-            HomeworkId = homeworkId, FileName = SafeFileName(fileName), ContentType = "application/pdf",
-            SizeBytes = content.Length, UploadedByUserId = tenant.UserId, UploadedAt = Now
-        };
+        a.FileName = SafeFileName(fileName);
+        a.ContentType = "application/pdf";
+        a.SizeBytes = content.Length;
+        a.UploadedByUserId = tenant.UserId;
+        a.UploadedAt = Now;
         db.Attachments.Add(a);
         await db.SaveChangesAsync(ct);          // the blob row references the attachment row
         await files.SaveAsync(a.Id, content, ct);
@@ -219,9 +240,7 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
     public async Task<Result> DeleteAttachmentAsync(Guid attachmentId, CancellationToken ct)
     {
         var a = await db.Attachments.FirstOrDefaultAsync(x => x.Id == attachmentId, ct);
-        if (a is null) return new(Outcome.NotFound);
-        var seriesId = await db.Homework.Where(h => h.Id == a.HomeworkId).Select(h => h.SeriesId).FirstAsync(ct);
-        if (await access.TeachableSeriesAsync(seriesId, ct) is null) return new(Outcome.NotFound);
+        if (a is null || !await CanManageFileAsync(a, ct)) return new(Outcome.NotFound);
         await files.DeleteAsync(a.Id, ct);
         db.Attachments.Remove(a);
         await db.SaveChangesAsync(ct);
@@ -232,11 +251,38 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
     public async Task<(Attachment Meta, byte[] Content)?> DownloadAsync(Guid attachmentId, CancellationToken ct)
     {
         var a = await db.Attachments.AsNoTracking().FirstOrDefaultAsync(x => x.Id == attachmentId, ct);
-        if (a is null) return null;
-        var seriesId = await db.Homework.Where(h => h.Id == a.HomeworkId).Select(h => h.SeriesId).FirstAsync(ct);
-        if (await access.TeachableSeriesAsync(seriesId, ct) is null && !await access.ParentCanSeeSeriesAsync(seriesId, ct)) return null;
+        if (a is null || !await CanViewFileAsync(a, ct)) return null;
         var bytes = await files.ReadAsync(a.Id, ct);
         return bytes is null ? null : (a, bytes);
+    }
+
+    /// <summary>Homework file: the class's teacher or owner. Topic resource: whoever can edit that curriculum.</summary>
+    private async Task<bool> CanManageFileAsync(Attachment a, CancellationToken ct)
+    {
+        if (a.HomeworkId is { } hid)
+        {
+            var seriesId = await db.Homework.Where(h => h.Id == hid).Select(h => h.SeriesId).FirstAsync(ct);
+            return await access.TeachableSeriesAsync(seriesId, ct) is not null;
+        }
+        var curriculum = await (from t in db.CurriculumTopics join c in db.Curricula on t.CurriculumId equals c.Id
+                                where t.Id == a.TopicId select c).FirstAsync(ct);
+        return await access.CanEditCurriculumAsync(curriculum, ct);
+    }
+
+    /// <summary>
+    /// Homework file: the class's teacher/owner, or parents of a child enrolled in it.
+    /// Topic resource: anyone who can manage it, plus the teacher and parents of any class following that curriculum.
+    /// </summary>
+    private async Task<bool> CanViewFileAsync(Attachment a, CancellationToken ct)
+    {
+        if (await CanManageFileAsync(a, ct)) return true;
+        List<Guid> seriesIds = a.HomeworkId is { } hid
+            ? await db.Homework.Where(h => h.Id == hid).Select(h => h.SeriesId).ToListAsync(ct)
+            : await (from t in db.CurriculumTopics join s in db.ClassSeries on t.CurriculumId equals s.CurriculumId
+                     where t.Id == a.TopicId && s.Status == ClassStatus.Active select s.Id).ToListAsync(ct);
+        foreach (var id in seriesIds)
+            if (await access.TeachableSeriesAsync(id, ct) is not null || await access.ParentCanSeeSeriesAsync(id, ct)) return true;
+        return false;
     }
 
     // ================= After-class wrap-up =================
@@ -262,7 +308,7 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
             .Select(s => new { s.Id, s.FirstName, s.Notes }).ToListAsync(ct);
 
         var curriculum = await ClassCurriculumAsync(series, 0, ct);
-        var homework = (await HomeworkForAsync([series.Id], 100, ct)).Where(h => h.SessionId == sessionId).ToList();
+        var homework = (await HomeworkForAsync([series.Id], 100, null, ct)).Where(h => h.SessionId == sessionId).ToList();
         return new Res<WrapUpDto>(Outcome.Ok, new WrapUpDto(sessionId, series.Id, series.Title, session.StartsAt, log is not null,
             students.Concat(extraStudents).Select(s => new WrapUpStudentDto(s.Id, s.FirstName, s.Notes,
                 marks.TryGetValue(s.Id, out var m) ? m.ToString() : null)).ToList(),
@@ -357,7 +403,8 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
                           orderby s.FirstName, c.Title
                           select new { Student = s, Series = c, TeacherName = t.Name }).AsNoTracking().ToListAsync(ct);
         var seriesIds = rows.Select(r => r.Series.Id).Distinct().ToList();
-        var homework = await HomeworkForAsync(seriesIds, 200, ct);
+        var homework = await HomeworkForAsync(seriesIds, 200, rows.Select(r => r.Student.Id).ToHashSet(), ct);
+        var announcements = await AnnouncementsAsync(seriesIds, 200, ct);
         var notes = await (from l in db.LessonLogs
                            join x in db.ClassSessions on l.SessionId equals x.Id
                            where seriesIds.Contains(l.SeriesId) && l.ShareNoteWithParents && l.Note != null
@@ -375,13 +422,17 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
             var weeks = await WeeksAsync(r.Series.Id, ct);
             var curriculum = await ClassCurriculumAsync(r.Series, weeks.Current, ct);
             var mine = attendance.Where(a => a.StudentId == r.Student.Id && a.SeriesId == r.Series.Id).ToList();
+            var progress = (await LatestProgressAsync(r.Series.Id, [r.Student.Id], sharedOnly: true, ct)).GetValueOrDefault(r.Student.Id);
             result.Add(new LearningDto(r.Student.Id, r.Student.FirstName, r.Series.Id, r.Series.Title, r.TeacherName,
-                homework.Where(h => h.SeriesId == r.Series.Id).Take(20).ToList(),
+                // Each child sees only their own hand-in status.
+                homework.Where(h => h.SeriesId == r.Series.Id).Take(20)
+                    .Select(h => h with { Completion = (h.Completion ?? []).Where(c => c.StudentId == r.Student.Id).ToList() }).ToList(),
                 curriculum is null ? null : new LearningCurriculumDto(curriculum.Title, curriculum.Covered, curriculum.Total,
                     weeks.Current, weeks.Total, curriculum.Topics),
                 notes.Where(n => n.SeriesId == r.Series.Id).Take(5).Select(n => new SharedNoteDto(n.StartsAt, n.Note!)).ToList(),
                 mine.Count(a => a.Status == AttendanceStatus.Present), mine.Count(a => a.Status == AttendanceStatus.Late),
-                mine.Count(a => a.Status == AttendanceStatus.Absent)));
+                mine.Count(a => a.Status == AttendanceStatus.Absent), progress,
+                announcements.Where(x => x.SeriesId == r.Series.Id).Take(10).Select(x => x.Dto).ToList()));
         }
         return result;
     }
@@ -442,24 +493,70 @@ public sealed class TeachingService(AppDbContext db, TenantContext tenant, TimeP
         var topics = await db.CurriculumTopics.AsNoTracking().Where(t => t.CurriculumId == cid).OrderBy(t => t.Position).ToListAsync(ct);
         var progress = await db.TopicProgress.AsNoTracking().Where(p => p.SeriesId == series.Id)
             .ToDictionaryAsync(p => p.TopicId, ct);
+        var resources = await TopicResourcesAsync(topics.Select(t => t.Id).ToList(), ct);
         var rows = topics.Select(t => new TopicRowDto(t.Id, t.Position, t.Title, t.Details, t.PlannedWeek,
-            progress.TryGetValue(t.Id, out var p) ? p.Status.ToString() : null, p?.UpdatedAt)).ToList();
+            progress.TryGetValue(t.Id, out var p) ? p.Status.ToString() : null, p?.UpdatedAt, resources.GetValueOrDefault(t.Id) ?? [])).ToList();
         if (currentWeek == 0) currentWeek = (await WeeksAsync(series.Id, ct)).Current;
         return new ClassCurriculumDto(c.Id, c.Title, await access.CanEditCurriculumAsync(c, ct),
             rows.Count(r => r.Status == "Covered"), rows.Count(r => r.Status == "Partial"), rows.Count,
             rows.Count(r => r.PlannedWeek is { } w && w <= currentWeek && r.Status != "Covered"), rows);
     }
 
-    private async Task<List<HomeworkDto>> HomeworkForAsync(IReadOnlyCollection<Guid> seriesIds, int take, CancellationToken ct)
+    /// <param name="onlyStudents">When set (parent view), completion rows for other students are not loaded.</param>
+    private async Task<List<HomeworkDto>> HomeworkForAsync(IReadOnlyCollection<Guid> seriesIds, int take,
+        IReadOnlySet<Guid>? onlyStudents, CancellationToken ct)
     {
         var hws = await db.Homework.AsNoTracking().Where(h => seriesIds.Contains(h.SeriesId))
             .OrderByDescending(h => h.CreatedAt).Take(take).ToListAsync(ct);
         var ids = hws.Select(h => h.Id).ToList();
-        var atts = await db.Attachments.AsNoTracking().Where(a => ids.Contains(a.HomeworkId)).OrderBy(a => a.UploadedAt)
+        var atts = await db.Attachments.AsNoTracking().Where(a => a.HomeworkId != null && ids.Contains(a.HomeworkId.Value))
+            .OrderBy(a => a.UploadedAt)
             .Select(a => new { a.HomeworkId, Dto = new AttachmentDto(a.Id, a.FileName, a.SizeBytes) }).ToListAsync(ct);
+        var completionQuery = db.HomeworkCompletions.AsNoTracking().Where(c => ids.Contains(c.HomeworkId));
+        if (onlyStudents is not null)
+        {
+            var allowed = onlyStudents.ToList();
+            completionQuery = completionQuery.Where(c => allowed.Contains(c.StudentId));
+        }
+        var completion = await completionQuery.Select(c => new { c.HomeworkId, c.StudentId, c.Status }).ToListAsync(ct);
         return hws.Select(h => new HomeworkDto(h.Id, h.SeriesId, h.SessionId, h.Title, h.Instructions, h.DueDate, h.CreatedAt,
-            atts.Where(a => a.HomeworkId == h.Id).Select(a => a.Dto).ToList())).ToList();
+            atts.Where(a => a.HomeworkId == h.Id).Select(a => a.Dto).ToList(),
+            completion.Where(c => c.HomeworkId == h.Id).Select(c => new CompletionDto(c.StudentId, c.Status.ToString())).ToList())).ToList();
     }
+
+    private async Task<Dictionary<Guid, List<AttachmentDto>>> TopicResourcesAsync(List<Guid> topicIds, CancellationToken ct)
+        => (await db.Attachments.AsNoTracking().Where(a => a.TopicId != null && topicIds.Contains(a.TopicId.Value))
+                .OrderBy(a => a.UploadedAt)
+                .Select(a => new { TopicId = a.TopicId!.Value, Dto = new AttachmentDto(a.Id, a.FileName, a.SizeBytes) })
+                .ToListAsync(ct))
+            .GroupBy(x => x.TopicId).ToDictionary(g => g.Key, g => g.Select(x => x.Dto).ToList());
+
+    /// <summary>Latest progress note per student in the class (parents: only shared ones).</summary>
+    private async Task<Dictionary<Guid, ProgressDto>> LatestProgressAsync(Guid seriesId, List<Guid> studentIds, bool sharedOnly, CancellationToken ct)
+    {
+        var notes = await (from n in db.ProgressNotes
+                           join u in db.Users on n.AuthorUserId equals u.Id into authors
+                           from u in authors.DefaultIfEmpty()
+                           where n.SeriesId == seriesId && studentIds.Contains(n.StudentId) && (!sharedOnly || n.SharedWithParents)
+                           orderby n.CreatedAt descending
+                           select new { n.StudentId, n.Id, n.Flag, n.Comment, n.SharedWithParents, n.CreatedAt, Author = u != null ? u.Name : null })
+            .ToListAsync(ct);
+        return notes.GroupBy(n => n.StudentId).ToDictionary(g => g.Key, g =>
+        {
+            var n = g.First();
+            return new ProgressDto(n.Id, n.Flag.ToString(), n.Comment, n.SharedWithParents, n.CreatedAt, n.Author);
+        });
+    }
+
+    private async Task<List<(Guid SeriesId, AnnouncementDto Dto)>> AnnouncementsAsync(List<Guid> seriesIds, int take, CancellationToken ct)
+        => (await (from a in db.Announcements
+                   join u in db.Users on a.AuthorUserId equals u.Id into authors
+                   from u in authors.DefaultIfEmpty()
+                   where seriesIds.Contains(a.SeriesId)
+                   orderby a.CreatedAt descending
+                   select new { a.SeriesId, a.Id, a.Body, a.CreatedAt, Author = u != null ? u.Name : "The centre" })
+                .Take(take).ToListAsync(ct))
+            .Select(x => (x.SeriesId, new AnnouncementDto(x.Id, x.Body, x.CreatedAt, x.Author))).ToList();
 
     private async Task<HashSet<Guid>> LoggedSessionIdsAsync(List<Guid> sessionIds, CancellationToken ct)
         => (await db.LessonLogs.Where(l => sessionIds.Contains(l.SessionId)).Select(l => l.SessionId).ToListAsync(ct)).ToHashSet();

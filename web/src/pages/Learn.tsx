@@ -1,10 +1,10 @@
 import { useNavigate, useParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { ArrowLeft, BookOpen, MessageSquareText, NotebookPen, UserCheck } from 'lucide-react'
+import { ArrowLeft, BookOpen, Megaphone, MessageSquareText, NotebookPen, UserCheck } from 'lucide-react'
 import { api, fmtDateTime, type Learning } from '../api'
 import { tq, useSlug } from '../hooks'
 import { Avatar, Button, Card, Empty, ErrorBox, Loading, PageTitle } from '../ui'
-import { HomeworkCard, TopicList, TopicProgressBar } from '../teaching'
+import { HomeworkCard, HomeworkStatusBadge, ProgressBadge, TopicList, TopicProgressBar } from '../teaching'
 
 export const useLearning = (slug: string) =>
   useQuery({ queryKey: tq(slug, 'learning'), queryFn: () => api<Learning[]>(`/c/${slug}/learning`) })
@@ -48,10 +48,42 @@ export default function Learn() {
         </Card>
       </div>
 
+      {l.progress && (
+        <Card className="animate-rise flex gap-3 border-primary/20 bg-gradient-to-br from-primary-soft/60 to-card p-4">
+          <Avatar name={l.progress.authorName ?? l.teacherName} size={40} />
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">How {l.studentName} is going <ProgressBadge flag={l.progress.flag} /></p>
+            {l.progress.comment && <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{l.progress.comment}</p>}
+            <p className="mt-1 text-xs text-muted-foreground">{l.progress.authorName ?? l.teacherName} · {fmtDateTime(l.progress.createdAt)}</p>
+          </div>
+        </Card>
+      )}
+
+      {(l.announcements?.length ?? 0) > 0 && (
+        <section>
+          <h2 className="mb-3 flex items-center gap-2 text-lg font-bold tracking-tight"><Megaphone className="size-5 text-primary" />Messages</h2>
+          <div className="space-y-3">
+            {l.announcements!.slice(0, 3).map(a => (
+              <Card key={a.id} className="animate-rise p-4">
+                <p className="text-xs text-muted-foreground">{a.authorName} · {fmtDateTime(a.createdAt)}</p>
+                <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed">{a.body}</p>
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section>
         <h2 className="mb-3 flex items-center gap-2 text-lg font-bold tracking-tight"><NotebookPen className="size-5 text-primary" />Homework</h2>
         {l.homework.length === 0 ? <Empty title="No homework yet" icon={NotebookPen} /> : (
-          <div className="space-y-3">{l.homework.map(h => <HomeworkCard key={h.id} h={h} slug={slug} />)}</div>
+          <div className="space-y-3">{l.homework.map(h => {
+            const mine = h.completion?.find(c => c.studentId === l.studentId)
+            return (
+              <HomeworkCard key={h.id} h={h} slug={slug}>
+                {mine && <div className="mt-3"><HomeworkStatusBadge status={mine.status} /></div>}
+              </HomeworkCard>
+            )
+          })}</div>
         )}
       </section>
 
@@ -75,7 +107,7 @@ export default function Learn() {
       {l.curriculum && (
         <section>
           <h2 className="mb-3 flex items-center gap-2 text-lg font-bold tracking-tight"><BookOpen className="size-5 text-primary" />{l.curriculum.title}</h2>
-          <Card className="animate-rise px-5 py-2"><TopicList topics={l.curriculum.topics} /></Card>
+          <Card className="animate-rise px-5 py-2"><TopicList topics={l.curriculum.topics} slug={slug} /></Card>
         </section>
       )}
     </div>

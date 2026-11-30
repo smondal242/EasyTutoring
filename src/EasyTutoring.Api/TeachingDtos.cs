@@ -17,18 +17,24 @@ public record TeachOverviewDto(IReadOnlyList<TeachClassDto> Classes, IReadOnlyLi
     IReadOnlyList<TeachSessionDto> NeedsWrapUp);
 
 public record RosterStudentDto(Guid StudentId, string FirstName, string? YearLevel, string? Notes, string ParentFirstNames,
-    int Present, int Late, int Absent);
+    int Present, int Late, int Absent, ProgressDto? Progress = null, int HomeworkDone = 0, int HomeworkLate = 0, int HomeworkMissing = 0);
 public record SessionRowDto(Guid SessionId, DateTimeOffset StartsAt, DateTimeOffset EndsAt, string Status, bool IsPast, bool WrappedUp);
-public record TopicRowDto(Guid Id, int Position, string Title, string? Details, int? PlannedWeek, string? Status, DateTimeOffset? UpdatedAt);
+public record TopicRowDto(Guid Id, int Position, string Title, string? Details, int? PlannedWeek, string? Status, DateTimeOffset? UpdatedAt,
+    IReadOnlyList<AttachmentDto>? Resources = null);
 public record ClassCurriculumDto(Guid Id, string Title, bool CanEdit, int Covered, int Partial, int Total, int Behind,
     IReadOnlyList<TopicRowDto> Topics);
 public record AttachmentDto(Guid Id, string FileName, long SizeBytes);
 public record HomeworkDto(Guid Id, Guid SeriesId, Guid? SessionId, string Title, string? Instructions, DateOnly? DueDate, DateTimeOffset CreatedAt,
-    IReadOnlyList<AttachmentDto> Attachments);
+    IReadOnlyList<AttachmentDto> Attachments, IReadOnlyList<CompletionDto>? Completion = null);
+/// <summary>Status: Done, Late or Missing. Students with no row are not marked yet.</summary>
+public record CompletionDto(Guid StudentId, string Status);
+public record ProgressDto(Guid Id, string Flag, string? Comment, bool Shared, DateTimeOffset CreatedAt, string? AuthorName);
+public record AnnouncementDto(Guid Id, string Body, DateTimeOffset CreatedAt, string AuthorName);
 public record CurriculumOptionDto(Guid Id, string Title, string Subject, string TeacherName);
 
 public record TeachClassDetailDto(TeachClassDto Class, IReadOnlyList<RosterStudentDto> Roster, IReadOnlyList<SessionRowDto> Sessions,
-    ClassCurriculumDto? Curriculum, IReadOnlyList<HomeworkDto> Homework, IReadOnlyList<CurriculumOptionDto> AssignableCurricula);
+    ClassCurriculumDto? Curriculum, IReadOnlyList<HomeworkDto> Homework, IReadOnlyList<CurriculumOptionDto> AssignableCurricula,
+    IReadOnlyList<AnnouncementDto>? Announcements = null);
 
 public record SaveHomeworkDto(string Title, string? Instructions, DateOnly? DueDate);
 public record AssignCurriculumDto(Guid? CurriculumId);
@@ -54,4 +60,10 @@ public record SharedNoteDto(DateTimeOffset SessionStartsAt, string Note);
 public record LearningCurriculumDto(string Title, int Covered, int Total, int CurrentWeek, int TotalWeeks, IReadOnlyList<TopicRowDto> Topics);
 public record LearningDto(Guid StudentId, string StudentName, Guid SeriesId, string ClassTitle, string TeacherName,
     IReadOnlyList<HomeworkDto> Homework, LearningCurriculumDto? Curriculum, IReadOnlyList<SharedNoteDto> Notes,
-    int Present, int Late, int Absent);
+    int Present, int Late, int Absent, ProgressDto? Progress = null, IReadOnlyList<AnnouncementDto>? Announcements = null);
+
+// ---------- Classroom tools (phase 2) ----------
+public record CompletionMarkDto(Guid StudentId, Core.Entities.HomeworkStatus? Status);
+public record MarkCompletionDto(IReadOnlyList<CompletionMarkDto> Marks);
+public record SaveProgressDto(Core.Entities.ProgressFlag Flag, string? Comment, bool ShareWithParents);
+public record SaveAnnouncementDto(string Body);

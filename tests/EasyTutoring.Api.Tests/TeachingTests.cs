@@ -260,4 +260,149 @@ public class TeachingTests(DbFixture fx)
         Assert.Equal("notes.txt.pdf", TeachingService.SafeFileName("notes.txt"));
         Assert.Equal("document.pdf", TeachingService.SafeFileName("\"<>|"));
     }
+
+    // ================= Phase 2: classroom tools =================
+
+    private static ClassroomService Classroom(AsyncServiceScope s) => s.ServiceProvider.GetRequiredService<ClassroomService>();
+
+    [SkippableFact]
+    public async Task Homework_completion_counts_on_the_roster_and_each_parent_sees_only_their_childs_status()
+    {
+        fx.RequireDocker();
+        var w = await Arrange();
+        Guid hw;
+        await using (var scope = As(w.TeacherUser, Role.Teacher))
+        {
+            hw = (await Teaching(scope).CreateHomeworkAsync(w.SeriesId, new("Spelling list", null, null), null, default)).Value;
+            var room = Classroom(scope);
+            Assert.Equal(Outcome.Ok, (await room.MarkCompletionAsync(hw, [new(w.Kid1, HomeworkStatus.Done), new(w.Kid2, HomeworkStatus.Missing)], default)).Outcome);
+
+            var roster = (await Teaching(scope).ClassAsync(w.SeriesId, default)).Value!.Roster;
+            Assert.Equal((1, 0), (roster.Single(r => r.StudentId == w.Kid1).HomeworkDone, roster.Single(r => r.StudentId == w.Kid1).HomeworkMissing));
+            Assert.Equal(1, roster.Single(r => r.StudentId == w.Kid2).HomeworkMissing);
+
+            // Clearing a mark (null) removes it.
+            Assert.Equal(Outcome.Ok, (await room.MarkCompletionAsync(hw, [new(w.Kid2, null)], default)).Outcome);
+            Assert.Equal(0, (await Teaching(scope).ClassAsync(w.SeriesId, default)).Value!.Roster.Single(r => r.StudentId == w.Kid2).HomeworkMissing);
+            await room.MarkCompletionAsync(hw, [new(w.Kid2, HomeworkStatus.Late)], default);
+        }
+
+        await using (var scope = As(w.ParentUser, Role.Parent))
+        {
+            var learning = await Teaching(scope).LearningAsync(default);
+            var kai = Assert.Single(learning.Single(l => l.StudentId == w.Kid1).Homework.Single(h => h.Id == hw).Completion!);
+            Assert.Equal((w.Kid1, "Done"), (kai.StudentId, kai.Status));
+            var lia = Assert.Single(learning.Single(l => l.StudentId == w.Kid2).Homework.Single(h => h.Id == hw).Completion!);
+            Assert.Equal((w.Kid2, "Late"), (lia.StudentId, lia.Status));
+        }
+
+        await using (var scope = As(w.OtherTeacherUser, Role.Teacher))
+            Assert.Equal(Outcome.NotFound, (await Classroom(scope).MarkCompletionAsync(hw, [new(w.Kid1, HomeworkStatus.Missing)], default)).Outcome);
+    }
+
+    [SkippableFact]
+    public async Task Progress_flags_stay_private_unless_shared_and_needs_attention_needs_a_reason()
+    {
+        fx.RequireDocker();
+        var w = await Arrange();
+        await using (var scope = As(w.TeacherUser, Role.Teacher))
+        {
+            var room = Classroom(scope);
+            Assert.Equal(Outcome.Invalid, (await room.AddProgressAsync(w.SeriesId, w.Kid1, new(ProgressFlag.NeedsAttention, null, true), default)).Outcome);
+            Assert.Equal(Outcome.Ok, (await room.AddProgressAsync(w.SeriesId, w.Kid1, new(ProgressFlag.NeedsAttention, "Rushing word problems", false), default)).Outcome);
+            var roster = (await Teaching(scope).ClassAsync(w.SeriesId, default)).Value!.Roster;
+            Assert.Equal("NeedsAttention", roster.Single(r => r.StudentId == w.Kid1).Progress!.Flag);   // the teacher sees private notes
+        }
+        await using (var scope = As(w.ParentUser, Role.Parent))
+            Assert.Null((await Teaching(scope).LearningAsync(default)).Single(l => l.StudentId == w.Kid1).Progress);
+        await using (var db = fx.OwnerDb())
+            Assert.False(await db.Notifications.IgnoreQueryFilters().AnyAsync(n => n.UserId == w.ParentUser && n.Type == "progress_update"));
+
+        await using (var scope = As(w.TeacherUser, Role.Teacher))
+        {
+            Assert.Equal(Outcome.Ok, (await Classroom(scope).AddProgressAsync(w.SeriesId, w.Kid1, new(ProgressFlag.Excelling, "Huge improvement this week!", true), default)).Outcome);
+            Assert.Equal(2, (await Classroom(scope).ProgressHistoryAsync(w.SeriesId, w.Kid1, default)).Value!.Count);
+            // A student from another class cannot be flagged here.
+            Assert.Equal(Outcome.NotFound, (await Classroom(scope).AddProgressAsync(w.OtherSeriesId, w.Kid1, new(ProgressFlag.OnTrack, null, false), default)).Outcome);
+        }
+        await using (var scope = As(w.ParentUser, Role.Parent))
+        {
+            var p = (await Teaching(scope).LearningAsync(default)).Single(l => l.StudentId == w.Kid1).Progress!;
+            Assert.Equal(("Excelling", "Huge improvement this week!"), (p.Flag, p.Comment));
+            Assert.Equal(Outcome.NotFound, (await Classroom(scope).AddProgressAsync(w.SeriesId, w.Kid1, new(ProgressFlag.OnTrack, null, false), default)).Outcome);
+        }
+        await using (var db = fx.OwnerDb())
+            Assert.Equal(1, await db.Notifications.IgnoreQueryFilters().CountAsync(n => n.UserId == w.ParentUser && n.Type == "progress_update"));
+    }
+
+    [SkippableFact]
+    public async Task Announcements_reach_every_family_in_the_class_and_nobody_else()
+    {
+        fx.RequireDocker();
+        var w = await Arrange();
+        Guid id;
+        await using (var scope = As(w.TeacherUser, Role.Teacher))
+        {
+            Assert.Equal(Outcome.Invalid, (await Classroom(scope).AnnounceAsync(w.SeriesId, "   ", default)).Outcome);
+            var r = await Classroom(scope).AnnounceAsync(w.SeriesId, "Bring a calculator on Monday.", default);
+            Assert.Equal(Outcome.Ok, r.Outcome);
+            Assert.Equal("Sent to 1 family.", r.Message);   // two children, one parent: one alert
+            id = r.Value;
+            Assert.Single((await Teaching(scope).ClassAsync(w.SeriesId, default)).Value!.Announcements!);
+        }
+        await using (var scope = As(w.OtherTeacherUser, Role.Teacher))
+            Assert.Equal(Outcome.NotFound, (await Classroom(scope).AnnounceAsync(w.SeriesId, "Not my class", default)).Outcome);
+
+        await using (var scope = As(w.ParentUser, Role.Parent))
+            Assert.Equal("Bring a calculator on Monday.", Assert.Single((await Teaching(scope).LearningAsync(default)).Single(l => l.StudentId == w.Kid1).Announcements!).Body);
+        await using (var db = fx.OwnerDb())
+        {
+            Assert.Equal(1, await db.Notifications.IgnoreQueryFilters().CountAsync(n => n.UserId == w.ParentUser && n.Type == "announcement"));
+            Assert.False(await db.Notifications.IgnoreQueryFilters().AnyAsync(n => n.UserId == w.StrangerParentUser && n.Type == "announcement"));
+        }
+
+        await using (var scope = As(w.TeacherUser, Role.Teacher))
+        {
+            Assert.Equal(Outcome.Ok, (await Classroom(scope).DeleteAnnouncementAsync(id, default)).Outcome);
+            Assert.Empty((await Teaching(scope).ClassAsync(w.SeriesId, default)).Value!.Announcements!);
+        }
+    }
+
+    [SkippableFact]
+    public async Task Topic_resources_are_shared_with_classes_on_that_curriculum_and_removed_with_the_topic()
+    {
+        fx.RequireDocker();
+        var w = await Arrange();
+        Guid curriculumId, topicId, fileId;
+        await using (var scope = As(w.TeacherUser, Role.Teacher))
+        {
+            curriculumId = (await Curricula(scope).CreateAsync(new("Plan", "Maths", null, [new(null, "Fractions", null, 1), new(null, "Decimals", null, 2)], null), default)).Value;
+            await Curricula(scope).AssignAsync(w.SeriesId, curriculumId, default);
+            topicId = (await Curricula(scope).GetAsync(curriculumId, default)).Value!.Topics[0].Id;
+            var up = await Teaching(scope).AddTopicResourceAsync(topicId, "fractions-sheet.pdf", Pdf, default);
+            Assert.Equal(Outcome.Ok, up.Outcome);
+            fileId = up.Value!.Id;
+            var topic = (await Teaching(scope).ClassAsync(w.SeriesId, default)).Value!.Curriculum!.Topics.Single(t => t.Id == topicId);
+            Assert.Equal(fileId, Assert.Single(topic.Resources!).Id);
+        }
+        await using (var scope = As(w.OtherTeacherUser, Role.Teacher))
+        {
+            Assert.Equal(Outcome.NotFound, (await Teaching(scope).AddTopicResourceAsync(topicId, "x.pdf", Pdf, default)).Outcome);
+            Assert.Null(await Teaching(scope).DownloadAsync(fileId, default));
+        }
+        await using (var scope = As(w.ParentUser, Role.Parent))
+            Assert.NotNull(await Teaching(scope).DownloadAsync(fileId, default));
+        await using (var scope = As(w.StrangerParentUser, Role.Parent))
+            Assert.Null(await Teaching(scope).DownloadAsync(fileId, default));
+
+        // Removing the topic from the curriculum removes its files too.
+        await using (var scope = As(w.TeacherUser, Role.Teacher))
+        {
+            var keep = (await Curricula(scope).GetAsync(curriculumId, default)).Value!.Topics[1];
+            Assert.Equal(Outcome.Ok, (await Curricula(scope).UpdateAsync(curriculumId, new("Plan", "Maths", null, [new(keep.Id, keep.Title, null, 2)], null), default)).Outcome);
+        }
+        await using var db = fx.OwnerDb();
+        Assert.False(await db.Attachments.IgnoreQueryFilters().AnyAsync(a => a.Id == fileId));
+        Assert.False(await db.AttachmentBlobs.IgnoreQueryFilters().AnyAsync(b => b.Id == fileId));
+    }
 }

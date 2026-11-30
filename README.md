@@ -46,7 +46,10 @@ Sign in by email link, no passwords. In development the link is shown on screen 
 
 Teachers see only their own classes: roster (with student notes), homework with PDF attachments, the class curriculum and
 progress, and an after-class wrap-up (attendance, topics covered, a note that can be shared with parents, homework).
-Year 5 Maths comes with a sample curriculum. Parents see homework, progress and shared notes under each child's class.
+Teachers also have a homework hand-in grid, per-student progress check-ins (on track / needs attention / excelling, private
+unless shared), class-wide messages to families, and reusable PDFs on curriculum topics.
+Year 5 Maths comes with a sample curriculum. Parents see homework (and whether it was handed in), progress, the teacher's
+check-ins and messages under each child's class.
 
 "Year 5 Maths" has capacity 2 and is already full. Try the waitlist as `parent1@sunrise.test`: join Leo to the waitlist, then cancel Mia's place;
 Leo is offered the seat and can accept it.

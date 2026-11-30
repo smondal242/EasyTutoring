@@ -24,6 +24,24 @@ public static class TeachingEndpoints
             // Protected by the X-Requested-With CSRF header check instead (see Program.cs). Kestrel's 30 MB body
             // limit stops huge uploads early; the 10 MB file limit is enforced below.
             .DisableAntiforgery();
+        teach.MapPost("/topics/{id:guid}/resources", UploadTopicResource).DisableAntiforgery();
+        teach.MapPost("/homework/{id:guid}/completion", async (Guid id, MarkCompletionDto dto, ClassroomService s, CancellationToken ct) =>
+            Http(await s.MarkCompletionAsync(id, dto.Marks ?? [], ct)));
+        teach.MapPost("/classes/{id:guid}/students/{studentId:guid}/progress",
+            async (Guid id, Guid studentId, SaveProgressDto dto, ClassroomService s, CancellationToken ct) =>
+            {
+                var r = await s.AddProgressAsync(id, studentId, dto, ct);
+                return r.Outcome == Outcome.Ok ? Results.Ok(new { id = r.Value, message = r.Message }) : Http(r);
+            });
+        teach.MapGet("/classes/{id:guid}/students/{studentId:guid}/progress",
+            async (Guid id, Guid studentId, ClassroomService s, CancellationToken ct) => Http(await s.ProgressHistoryAsync(id, studentId, ct)));
+        teach.MapPost("/classes/{id:guid}/announcements", async (Guid id, SaveAnnouncementDto dto, ClassroomService s, CancellationToken ct) =>
+        {
+            var r = await s.AnnounceAsync(id, dto.Body, ct);
+            return r.Outcome == Outcome.Ok ? Results.Ok(new { id = r.Value, message = r.Message }) : Http(r);
+        });
+        teach.MapPost("/announcements/{id:guid}/delete", async (Guid id, ClassroomService s, CancellationToken ct) =>
+            Http(await s.DeleteAnnouncementAsync(id, ct)));
         teach.MapPost("/attachments/{id:guid}/delete", async (Guid id, TeachingService s, CancellationToken ct) =>
             Http(await s.DeleteAttachmentAsync(id, ct)));
         teach.MapPost("/classes/{id:guid}/curriculum", async (Guid id, AssignCurriculumDto dto, CurriculumService s, CancellationToken ct) =>
@@ -60,6 +78,16 @@ public static class TeachingEndpoints
         using var ms = new MemoryStream();
         await file.CopyToAsync(ms, ct);
         var r = await s.AddAttachmentAsync(id, file.FileName, ms.ToArray(), ct);
+        return r.Outcome == Outcome.Ok ? Results.Ok(r.Value) : Http(r);
+    }
+
+    private static async Task<IResult> UploadTopicResource(Guid id, IFormFile? file, TeachingService s, CancellationToken ct)
+    {
+        if (file is null) return Err(400, "invalid", "Choose a PDF to upload.");
+        if (file.Length > TeachingService.MaxFileBytes) return Err(400, "invalid", "PDFs can be at most 10 MB.");
+        using var ms = new MemoryStream();
+        await file.CopyToAsync(ms, ct);
+        var r = await s.AddTopicResourceAsync(id, file.FileName, ms.ToArray(), ct);
         return r.Outcome == Outcome.Ok ? Results.Ok(r.Value) : Http(r);
     }
 

@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, Plus, Trash2 } from 'lucide-react'
-import { api, type CurriculumDetail, type CurriculumSummary, type TeacherInfo } from '../../api'
+import { ArrowDown, ArrowLeft, ArrowUp, BookOpen, FilePlus2, Plus, Trash2 } from 'lucide-react'
+import { api, upload, type AttachmentInfo, type CurriculumDetail, type CurriculumSummary, type TeacherInfo } from '../../api'
+import { AttachmentLink } from '../../teaching'
+import { cn } from '../../lib/utils'
 import { base, tq, useMe, useSlug } from '../../hooks'
 import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageTitle, inputCls, textareaCls, useConfirm, useToast } from '../../ui'
 
@@ -137,10 +139,13 @@ function Editor({ slug, existing }: { slug: string; existing?: CurriculumDetail 
                     <span className="tabular mt-2.5 w-6 shrink-0 text-right text-sm font-bold text-muted-foreground">{i + 1}</span>
                     <div className="min-w-0 flex-1 space-y-2">
                       <div className="flex gap-2">
-                        <input className={inputCls} value={t.title} maxLength={200} onChange={e => setTopic(i, { title: e.target.value })} placeholder="Topic title" aria-label={`Topic ${i + 1} title`} />
-                        <input className={`${inputCls} w-24 shrink-0`} type="number" min={1} max={60} value={t.plannedWeek} onChange={e => setTopic(i, { plannedWeek: e.target.value })} placeholder="Week" aria-label={`Topic ${i + 1} planned week`} />
+                        <input className={cn(inputCls, 'min-w-0 flex-1')} value={t.title} maxLength={200} onChange={e => setTopic(i, { title: e.target.value })} placeholder="Topic title" aria-label={`Topic ${i + 1} title`} />
+                        <input className={cn(inputCls, 'w-24 shrink-0')} type="number" min={1} max={60} value={t.plannedWeek} onChange={e => setTopic(i, { plannedWeek: e.target.value })} placeholder="Week" aria-label={`Topic ${i + 1} planned week`} />
                       </div>
                       <input className={inputCls} value={t.details} maxLength={4000} onChange={e => setTopic(i, { details: e.target.value })} placeholder="Details (optional)" aria-label={`Topic ${i + 1} details`} />
+                      {t.id && existing && !readOnly
+                        ? <TopicFiles slug={slug} topicId={t.id} files={existing.topics.find(x => x.id === t.id)?.resources ?? []} />
+                        : existing && !t.id && <p className="text-xs text-muted-foreground">Save to attach worksheets to this topic.</p>}
                     </div>
                     <div className="flex shrink-0 flex-col">
                       <Button type="button" size="icon" variant="ghost" className="size-8" onClick={() => move(i, -1)} disabled={i === 0} aria-label="Move up"><ArrowUp /></Button>
@@ -169,6 +174,36 @@ function Editor({ slug, existing }: { slug: string; existing?: CurriculumDetail 
           </div>
         )}
       </form>
+    </div>
+  )
+}
+
+/** Reusable PDFs on a topic (worksheets, notes). Every class following this curriculum, and its parents, can open them. */
+function TopicFiles({ slug, topicId, files }: { slug: string; topicId: string; files: AttachmentInfo[] }) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const input = useRef<HTMLInputElement>(null)
+  const [busy, setBusy] = useState(false)
+  const refresh = () => qc.invalidateQueries({ queryKey: ['t', slug] })
+  async function add(list: FileList | null) {
+    if (!list?.length) return
+    const chosen = Array.from(list)
+    setBusy(true)
+    try {
+      for (const f of chosen) await upload(`/c/${slug}/teach/topics/${topicId}/resources`, f)
+      toast(chosen.length === 1 ? `${chosen[0].name} added.` : `${chosen.length} files added.`)
+    } catch (e) { toast(e instanceof Error ? e.message : 'Upload failed', 'error') }
+    finally { setBusy(false); refresh(); if (input.current) input.current.value = '' }
+  }
+  async function remove(id: string) {
+    try { await api(`/c/${slug}/teach/attachments/${id}/delete`, { method: 'POST', body: {} }); refresh() }
+    catch (e) { toast(e instanceof Error ? e.message : 'Could not remove', 'error') }
+  }
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {files.map(f => <AttachmentLink key={f.id} slug={slug} a={f} onRemove={() => remove(f.id)} />)}
+      <input ref={input} type="file" accept="application/pdf,.pdf" multiple className="sr-only" onChange={e => add(e.target.files)} />
+      <Button type="button" size="sm" variant="ghost" loading={busy} onClick={() => input.current?.click()}><FilePlus2 />Add PDF</Button>
     </div>
   )
 }

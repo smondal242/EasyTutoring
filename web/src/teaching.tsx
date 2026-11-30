@@ -1,5 +1,5 @@
-import { CalendarClock, CircleCheck, CircleDashed, CircleDot, Download, FileText, Pencil, Trash2, X } from 'lucide-react'
-import { fileSize, fileUrl, fmtDate, fmtDateTime, type HomeworkItem, type TopicRow } from './api'
+import { CalendarClock, CircleCheck, CircleDashed, CircleDot, Download, FileText, Pencil, Sparkles, ThumbsUp, Trash2, TriangleAlert, X } from 'lucide-react'
+import { fileSize, fileUrl, fmtDate, fmtDateTime, type HomeworkItem, type HomeworkStatus, type ProgressFlag, type TopicRow } from './api'
 import { Button, Card } from './ui'
 import { cn } from './lib/utils'
 
@@ -23,7 +23,7 @@ export function TopicProgressBar({ covered, partial = 0, total, className }: { c
   )
 }
 
-export function TopicList({ topics, currentWeek }: { topics: TopicRow[]; currentWeek?: number }) {
+export function TopicList({ topics, currentWeek, slug }: { topics: TopicRow[]; currentWeek?: number; slug?: string }) {
   return (
     <ol className="divide-y">
       {topics.map(t => {
@@ -34,6 +34,9 @@ export function TopicList({ topics, currentWeek }: { topics: TopicRow[]; current
             <div className="min-w-0 flex-1">
               <p className={cn('text-sm font-medium', t.status === 'Covered' && 'text-muted-foreground')}>{t.title}</p>
               {t.details && <p className="text-xs text-muted-foreground">{t.details}</p>}
+              {slug && !!t.resources?.length && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">{t.resources.map(a => <AttachmentLink key={a.id} slug={slug} a={a} />)}</div>
+              )}
             </div>
             {t.plannedWeek !== null && (
               <span className={cn('shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold',
@@ -96,4 +99,26 @@ export function HomeworkCard({ h, slug, onEdit, onDelete, children }: {
       {children}
     </Card>
   )
+}
+
+export const progressMeta: Record<ProgressFlag, { label: string; icon: typeof ThumbsUp; cls: string }> = {
+  OnTrack: { label: 'On track', icon: ThumbsUp, cls: 'bg-primary-soft text-primary-soft-foreground' },
+  NeedsAttention: { label: 'Needs attention', icon: TriangleAlert, cls: 'bg-warning-soft text-warning-soft-foreground' },
+  Excelling: { label: 'Excelling', icon: Sparkles, cls: 'bg-success-soft text-success-soft-foreground' },
+}
+
+export function ProgressBadge({ flag, className }: { flag: ProgressFlag; className?: string }) {
+  const m = progressMeta[flag]
+  return <span className={cn('inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold', m.cls, className)}><m.icon className="size-3.5" />{m.label}</span>
+}
+
+export const homeworkStatusMeta: Record<HomeworkStatus, { label: string; short: string; cls: string }> = {
+  Done: { label: 'Handed in', short: '✓', cls: 'bg-success-soft text-success-soft-foreground' },
+  Late: { label: 'Handed in late', short: 'L', cls: 'bg-warning-soft text-warning-soft-foreground' },
+  Missing: { label: 'Not handed in', short: '✗', cls: 'bg-danger-soft text-danger-soft-foreground' },
+}
+
+export function HomeworkStatusBadge({ status }: { status: HomeworkStatus }) {
+  const m = homeworkStatusMeta[status]
+  return <span className={cn('inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold', m.cls)}>{m.label}</span>
 }

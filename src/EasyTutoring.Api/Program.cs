@@ -59,6 +59,7 @@ builder.Services.AddScoped<TeachingAccess>();
 builder.Services.AddScoped<IFileStore, DbFileStore>();
 builder.Services.AddScoped<TeachingService>();
 builder.Services.AddScoped<CurriculumService>();
+builder.Services.AddScoped<ClassroomService>();
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
     builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 else

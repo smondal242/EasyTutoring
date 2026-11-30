@@ -103,17 +103,24 @@ export interface TeachClass {
 }
 export interface TeachSession { sessionId: string; seriesId: string; classTitle: string; startsAt: string; endsAt: string; room: string | null; wrappedUp: boolean }
 export interface TeachOverview { classes: TeachClass[]; upcoming: TeachSession[]; needsWrapUp: TeachSession[] }
-export interface RosterStudent { studentId: string; firstName: string; yearLevel: string | null; notes: string | null; parentFirstNames: string; present: number; late: number; absent: number }
+export interface RosterStudent {
+  studentId: string; firstName: string; yearLevel: string | null; notes: string | null; parentFirstNames: string; present: number; late: number; absent: number
+  progress: Progress | null; homeworkDone: number; homeworkLate: number; homeworkMissing: number
+}
+export type ProgressFlag = 'OnTrack' | 'NeedsAttention' | 'Excelling'
+export interface Progress { id: string; flag: ProgressFlag; comment: string | null; shared: boolean; createdAt: string; authorName: string | null }
+export interface Announcement { id: string; body: string; createdAt: string; authorName: string }
+export type HomeworkStatus = 'Done' | 'Late' | 'Missing'
 export interface SessionRow { sessionId: string; startsAt: string; endsAt: string; status: string; isPast: boolean; wrappedUp: boolean }
 export type TopicStatus = 'Covered' | 'Partial' | null
-export interface TopicRow { id: string; position: number; title: string; details: string | null; plannedWeek: number | null; status: TopicStatus; updatedAt: string | null }
+export interface TopicRow { id: string; position: number; title: string; details: string | null; plannedWeek: number | null; status: TopicStatus; updatedAt: string | null; resources?: AttachmentInfo[] | null }
 export interface ClassCurriculum { id: string; title: string; canEdit: boolean; covered: number; partial: number; total: number; behind: number; topics: TopicRow[] }
 export interface AttachmentInfo { id: string; fileName: string; sizeBytes: number }
-export interface HomeworkItem { id: string; seriesId: string; sessionId: string | null; title: string; instructions: string | null; dueDate: string | null; createdAt: string; attachments: AttachmentInfo[] }
+export interface HomeworkItem { id: string; seriesId: string; sessionId: string | null; title: string; instructions: string | null; dueDate: string | null; createdAt: string; attachments: AttachmentInfo[]; completion?: { studentId: string; status: HomeworkStatus }[] | null }
 export interface CurriculumOption { id: string; title: string; subject: string; teacherName: string }
 export interface TeachClassDetail {
   class: TeachClass; roster: RosterStudent[]; sessions: SessionRow[]; curriculum: ClassCurriculum | null
-  homework: HomeworkItem[]; assignableCurricula: CurriculumOption[]
+  homework: HomeworkItem[]; assignableCurricula: CurriculumOption[]; announcements: Announcement[] | null
 }
 export type AttendanceStatus = 'Present' | 'Late' | 'Absent'
 export interface WrapUp {
@@ -130,6 +137,7 @@ export interface Learning {
   curriculum: { title: string; covered: number; total: number; currentWeek: number; totalWeeks: number; topics: TopicRow[] } | null
   notes: { sessionStartsAt: string; note: string }[]
   present: number; late: number; absent: number
+  progress: Progress | null; announcements: Announcement[] | null
 }
 
 export interface FeeLine {
