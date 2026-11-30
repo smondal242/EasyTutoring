@@ -135,6 +135,7 @@ public sealed class DbFixture : IAsyncLifetime
         services.AddEasyTutoringData(AppCs);                       // restricted role + RLS interceptor
         services.AddSingleton<TimeProvider>(Clock);
         services.AddScoped<EnrolmentService>();
+        services.AddScoped<ClassService>();
         return services.BuildServiceProvider();
     }
 

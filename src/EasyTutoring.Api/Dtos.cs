@@ -6,6 +6,12 @@ public record CreateClassDto(
     string Title, string Subject, string? Description, Guid TeacherId, int Capacity,
     int PriceCents, string? PriceNote, DayOfWeek DayOfWeek, string StartTime, int DurationMinutes,
     DateOnly StartDate, DateOnly EndDate, string? Room);
+/// <summary>Edit a class. Note (optional) is added to the message families receive.</summary>
+public record UpdateClassDto(
+    string Title, string Subject, string? Description, Guid TeacherId, int Capacity,
+    int PriceCents, string? PriceNote, DayOfWeek DayOfWeek, string StartTime, int DurationMinutes,
+    DateOnly StartDate, DateOnly EndDate, string? Room, string? Note);
+public record DeleteClassDto(string? Note);
 public record StudentRefDto(Guid StudentId);
 public record InviteParentDto(string Email, string Name, string StudentFirstName, string? YearLevel);
 

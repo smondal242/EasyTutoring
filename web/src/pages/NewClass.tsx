@@ -1,10 +1,10 @@
 import { useState, type FormEvent } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, UserPlus } from 'lucide-react'
-import { api, type Teacher } from '../api'
+import { ArrowLeft, Bell, Trash2, UserPlus } from 'lucide-react'
+import { api, type ClassItem, type Teacher } from '../api'
 import { base, tq, useSlug } from '../hooks'
-import { Avatar, Button, Card, ErrorBox, Field, Loading, PageTitle, inputCls, textareaCls, useToast } from '../ui'
+import { Avatar, Button, Card, ErrorBox, Field, Loading, PageTitle, inputCls, textareaCls, useConfirm, useToast } from '../ui'
 
 const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
 const iso = (d: Date) => d.toISOString().slice(0, 10)
@@ -19,34 +19,83 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   )
 }
 
+type FormState = {
+  title: string; subject: string; description: string; teacherId: string; capacity: number; price: number; priceNote: string
+  dayOfWeek: string; startTime: string; durationMinutes: number; startDate: string; endDate: string; room: string
+}
+
+const fromClass = (c: ClassItem): FormState => ({
+  title: c.title, subject: c.subject, description: c.description ?? '', teacherId: c.teacherId, capacity: c.capacity,
+  price: c.priceCents / 100, priceNote: c.priceNote, dayOfWeek: c.dayOfWeek, startTime: c.startTime,
+  durationMinutes: c.durationMinutes, startDate: c.startDate, endDate: c.endDate, room: c.room ?? '',
+})
+
+/** Add a class (/classes/new) or edit one (/classes/:id/edit). Owners only; the API enforces it too. */
 export default function NewClass() {
   const slug = useSlug()
+  const { id } = useParams()
+  const classes = useQuery({
+    queryKey: tq(slug, 'classes'), enabled: !!id,
+    queryFn: () => api<ClassItem[]>(`/c/${slug}/classes`),
+  })
+  if (!id) return <ClassForm slug={slug} />
+  if (classes.isLoading) return <Loading />
+  if (classes.error) return <ErrorBox error={classes.error} />
+  const existing = classes.data?.find(c => c.id === id)
+  if (!existing) return <ErrorBox error={new Error('This class no longer exists. It may have been deleted.')} />
+  return <ClassForm slug={slug} existing={existing} key={existing.id} />
+}
+
+function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
   const nav = useNavigate()
   const qc = useQueryClient()
   const toast = useToast()
+  const confirm = useConfirm()
   const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<Teacher[]>(`/c/${slug}/teachers`) })
 
   const nextMonday = new Date(); nextMonday.setDate(nextMonday.getDate() + ((8 - nextMonday.getDay()) % 7 || 7))
   const termEnd = new Date(nextMonday); termEnd.setDate(termEnd.getDate() + 7 * 10 - 1)
 
-  const [f, setF] = useState({
+  const [f, setF] = useState<FormState>(() => existing ? fromClass(existing) : {
     title: '', subject: '', description: '', teacherId: '', capacity: 8, price: 420, priceNote: 'per term (GST incl.)',
     dayOfWeek: 'Tuesday', startTime: '16:00', durationMinutes: 60, startDate: iso(nextMonday), endDate: iso(termEnd), room: '',
   })
-  const set = <K extends keyof typeof f>(k: K, v: (typeof f)[K]) => setF(p => ({ ...p, [k]: v }))
+  const [note, setNote] = useState('')
+  const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF(p => ({ ...p, [k]: v }))
+  const families = existing ? existing.enrolled + existing.waitlistCount : 0
+  const done = () => { qc.invalidateQueries({ queryKey: ['t', slug] }); nav(`${base(slug)}/classes`) }
 
-  const create = useMutation({
-    mutationFn: () => api(`/c/${slug}/classes`, {
-      method: 'POST',
-      body: { ...f, teacherId: f.teacherId || teachers.data?.[0]?.id, priceCents: Math.round(f.price * 100), room: f.room || null, description: f.description || null },
-    }),
-    onSuccess: () => {
-      toast(`${f.title} created with its weekly sessions.`)
-      qc.invalidateQueries({ queryKey: ['t', slug] })
-      nav(`${base(slug)}/classes`)
-    },
-    onError: e => toast(e instanceof Error ? e.message : 'Could not create class', 'error'),
+  const body = () => ({
+    ...f, teacherId: f.teacherId || teachers.data?.[0]?.id, priceCents: Math.round(f.price * 100),
+    room: f.room || null, description: f.description || null,
   })
+  const save = useMutation({
+    mutationFn: () => existing
+      ? api<{ message?: string }>(`/c/${slug}/classes/${existing.id}`, { method: 'PUT', body: { ...body(), note: note || null } })
+      : api<{ message?: string }>(`/c/${slug}/classes`, { method: 'POST', body: body() }),
+    onSuccess: r => { toast(existing ? (r?.message ?? `${f.title} saved.`) : `${f.title} created with its weekly sessions.`); done() },
+    onError: e => toast(e instanceof Error ? e.message : 'Could not save the class', 'error'),
+  })
+  const remove = useMutation({
+    mutationFn: () => api<{ message?: string }>(`/c/${slug}/classes/${existing!.id}/delete`, { method: 'POST', body: { note: note || null } }),
+    onSuccess: r => {
+      // Drop it from the cached list now so the card does not flash back while the list refetches.
+      qc.setQueryData<ClassItem[]>(tq(slug, 'classes'), old => old?.filter(c => c.id !== existing!.id))
+      toast(r?.message ?? 'Class deleted.'); done()
+    },
+    onError: e => toast(e instanceof Error ? e.message : 'Could not delete the class', 'error'),
+  })
+  const onDelete = async () => {
+    if (!existing) return
+    const ok = await confirm({
+      title: `Delete ${existing.title}?`,
+      description: families > 0
+        ? `${existing.enrolled} enrolled and ${existing.waitlistCount} waiting will lose their place and get an alert${note ? ' with your message' : ''}. This cannot be undone.`
+        : 'Nobody is booked into this class. This cannot be undone.',
+      confirmText: 'Delete class', destructive: true,
+    })
+    if (ok) remove.mutate()
+  }
 
   if (teachers.isLoading) return <Loading />
   if (teachers.error) return <ErrorBox error={teachers.error} />
@@ -54,11 +103,15 @@ export default function NewClass() {
   return (
     <div className="mx-auto max-w-2xl space-y-5">
       <Button variant="ghost" size="sm" className="-ml-2" onClick={() => nav(-1)}><ArrowLeft />Back</Button>
-      <PageTitle sub="Weekly sessions are generated between the start and end dates, in Sydney time.">Add a class</PageTitle>
+      <PageTitle sub={existing
+        ? 'Changes to the time, dates, teacher, room or fee are sent to every family with a place or a waitlist spot.'
+        : 'Weekly sessions are generated between the start and end dates, in Sydney time.'}>
+        {existing ? `Edit ${existing.title}` : 'Add a class'}
+      </PageTitle>
 
       <AddTeacher slug={slug} />
 
-      <form onSubmit={(e: FormEvent) => { e.preventDefault(); create.mutate() }} className="space-y-5">
+      <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }} className="space-y-5">
         <Section title="The basics">
           <Field label="Class name"><input className={inputCls} required value={f.title} onChange={e => set('title', e.target.value)} placeholder="Year 6 Maths" /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -73,7 +126,7 @@ export default function NewClass() {
           <Field label="Description (optional)"><textarea className={textareaCls} rows={3} value={f.description} onChange={e => set('description', e.target.value)} placeholder="What students will cover…" /></Field>
         </Section>
 
-        <Section title="Schedule">
+        <Section title="Schedule" hint={existing ? 'Past sessions are kept. Upcoming sessions move to the new day and time.' : undefined}>
           <div className="grid gap-4 sm:grid-cols-3">
             <Field label="Day"><select className={inputCls} value={f.dayOfWeek} onChange={e => set('dayOfWeek', e.target.value)}>{days.map(d => <option key={d}>{d}</option>)}</select></Field>
             <Field label="Start time"><input className={inputCls} type="time" required value={f.startTime} onChange={e => set('startTime', e.target.value)} /></Field>
@@ -86,18 +139,44 @@ export default function NewClass() {
 
         <Section title="Capacity and fee">
           <div className="grid gap-4 sm:grid-cols-3">
-            <Field label="Max students"><input className={inputCls} type="number" min={1} max={200} value={f.capacity} onChange={e => set('capacity', +e.target.value)} /></Field>
+            <Field label="Max students" hint={existing && existing.enrolled > 0 ? `At least ${existing.enrolled} (enrolled now)` : undefined}>
+              <input className={inputCls} type="number" min={Math.max(1, existing?.enrolled ?? 0)} max={200} value={f.capacity} onChange={e => set('capacity', +e.target.value)} />
+            </Field>
             <Field label="Fee (AUD)"><input className={inputCls} type="number" min={0} step="0.01" value={f.price} onChange={e => set('price', +e.target.value)} /></Field>
             <Field label="Fee is…"><input className={inputCls} value={f.priceNote} onChange={e => set('priceNote', e.target.value)} /></Field>
           </div>
         </Section>
 
-        {create.error && <ErrorBox error={create.error} />}
+        {existing && (
+          <Section title="Message to families (optional)"
+            hint={families > 0
+              ? `${families} famil${families === 1 ? 'y' : 'ies'} with a place or waitlist spot will get an alert about this change.`
+              : 'Nobody is booked yet, so no alerts will be sent.'}>
+            <Field label="Your message" hint="Added to the alert. Also used if you delete the class.">
+              <textarea className={textareaCls} rows={3} maxLength={1000} value={note} onChange={e => setNote(e.target.value)}
+                placeholder="e.g. Sorry for the change, Room 2 is being renovated this term." />
+            </Field>
+          </Section>
+        )}
+
+        {save.error && <ErrorBox error={save.error} />}
         <div className="flex gap-3">
-          <Button type="submit" size="lg" className="flex-1 sm:flex-none" loading={create.isPending} disabled={!teachers.data?.length}>Create class</Button>
+          <Button type="submit" size="lg" className="flex-1 sm:flex-none" loading={save.isPending} disabled={!teachers.data?.length || remove.isPending}>
+            {existing ? <><Bell />Save changes</> : 'Create class'}
+          </Button>
           <Button type="button" size="lg" variant="outline" onClick={() => nav(-1)}>Cancel</Button>
         </div>
       </form>
+
+      {existing && (
+        <Card className="animate-rise border-danger-soft-foreground/30 p-5">
+          <h2 className="font-semibold tracking-tight">Delete this class</h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">
+            Cancels every place, offer and waitlist spot and all upcoming sessions. Families get an alert{note ? ' with your message above' : ''}.
+          </p>
+          <Button variant="destructive" className="mt-4" loading={remove.isPending} disabled={save.isPending} onClick={onDelete}><Trash2 />Delete class</Button>
+        </Card>
+      )}
     </div>
   )
 }

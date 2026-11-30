@@ -25,6 +25,8 @@ Base URL (dev): `http://localhost:5173/api` (proxied) or `http://localhost:5080/
 |---|---|---|---|
 | `GET /classes` | all | | Classes with seats left, waitlist count and `mine` (per-child state for the signed-in parent) |
 | `POST /classes` | Owner | `CreateClassDto`: title, subject, description?, teacherId, capacity, priceCents, priceNote?, dayOfWeek, startTime `"16:00"`, durationMinutes, startDate, endDate, room? | Generates weekly sessions in the centre's time zone |
+| `PUT /classes/{id}` | Owner | Same fields as create, plus `note?` (message to families, max 1000 chars) | Edits schedule, dates, teacher, capacity, fee, room. Upcoming sessions are rebuilt (past ones kept). Families with a place, offer or waitlist spot get a `class_updated` alert listing what changed. Capacity below enrolled + open offers → 409; extra capacity is offered to the waitlist first |
+| `POST /classes/{id}/delete` | Owner | `{ note? }` | Cancels all places, offers, waitlist spots and upcoming sessions; class is archived (rows kept for history). Families get a `class_deleted` alert |
 | `GET /calendar?from=&to=` | all | ISO instants | Sessions in range |
 | `GET /teachers` | all | | |
 | `POST /teachers` | Owner | `{ name, bio?, photoUrl? }` | |

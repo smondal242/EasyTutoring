@@ -26,6 +26,7 @@ export default function App() {
             <Route index element={<Home />} />
             <Route path="classes" element={<ClassesPage />} />
             <Route path="classes/new" element={<NewClass />} />
+            <Route path="classes/:id/edit" element={<NewClass />} />
             <Route path="families" element={<Families />} />
             <Route path="notifications" element={<Notifications />} />
           </Route>

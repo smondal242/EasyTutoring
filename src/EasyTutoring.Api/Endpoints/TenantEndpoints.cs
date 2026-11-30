@@ -1,3 +1,4 @@
+using System.Globalization;
 using EasyTutoring.Api.Auth;
 using EasyTutoring.Api.Services;
 using EasyTutoring.Core.Entities;
@@ -15,6 +16,8 @@ public static class TenantEndpoints
     {
         g.MapGet("/classes", GetClasses);
         g.MapPost("/classes", CreateClass);
+        g.MapPut("/classes/{id:guid}", UpdateClass);
+        g.MapPost("/classes/{id:guid}/delete", DeleteClass);
         g.MapGet("/calendar", GetCalendar);
         g.MapGet("/teachers", GetTeachers);
         g.MapPost("/teachers", CreateTeacher);
@@ -50,6 +53,8 @@ public static class TenantEndpoints
         Outcome.Full => Err(409, "class_full", r.Message ?? "Class is full."),
         Outcome.SeatsAvailable => Err(409, "seats_available", r.Message ?? "Seats are available."),
         Outcome.Expired => Err(410, "offer_expired", r.Message ?? "Offer expired."),
+        Outcome.Forbidden => Err(403, "forbidden", r.Message ?? "Only the centre owner can do this."),
+        Outcome.Invalid => Err(400, "invalid", r.Message ?? "Check the form and try again."),
         _ => Err(409, "conflict", r.Message ?? "Conflict."),
     };
 
@@ -107,25 +112,40 @@ public static class TenantEndpoints
         return Results.Ok(result);
     }
 
+    /// <summary>Shared validation for create and edit. Returns the cleaned input, or an error message.</summary>
+    private static (ClassInput? Input, string? Error) ValidateClass(string title, string subject, string? description,
+        Guid teacherId, int capacity, int priceCents, string? priceNote, DayOfWeek day, string startTime,
+        int durationMinutes, DateOnly startDate, DateOnly endDate, string? room)
+    {
+        if (string.IsNullOrWhiteSpace(title)) return (null, "Class name is required.");
+        if (capacity is < 1 or > 200) return (null, "Capacity must be between 1 and 200.");
+        if (priceCents < 0) return (null, "Price cannot be negative.");
+        if (durationMinutes is < 15 or > 480) return (null, "Duration must be 15 to 480 minutes.");
+        if (!Enum.IsDefined(day)) return (null, "Choose a day of the week.");
+        if (endDate < startDate) return (null, "End date must be after the start date.");
+        if (endDate > startDate.AddDays(400)) return (null, "A class run can be at most 400 days long.");
+        if (!TimeOnly.TryParse(startTime, CultureInfo.InvariantCulture, out var start)) return (null, "Start time must look like 16:30.");
+        static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+        return (new ClassInput(title.Trim(), (subject ?? "").Trim(), Clean(description), teacherId, capacity, priceCents,
+            Clean(priceNote), day, start, durationMinutes, startDate, endDate, Clean(room)), null);
+    }
+
     private static async Task<IResult> CreateClass(CreateClassDto dto, AppDbContext db, TenantContext tc, CancellationToken ct)
     {
         if (OwnerOnly(tc) is { } denied) return denied;
-        if (string.IsNullOrWhiteSpace(dto.Title)) return Err(400, "invalid", "Class name is required.");
-        if (dto.Capacity is < 1 or > 200) return Err(400, "invalid", "Capacity must be between 1 and 200.");
-        if (dto.PriceCents < 0) return Err(400, "invalid", "Price cannot be negative.");
-        if (dto.DurationMinutes is < 15 or > 480) return Err(400, "invalid", "Duration must be 15 to 480 minutes.");
-        if (dto.EndDate < dto.StartDate) return Err(400, "invalid", "End date must be after the start date.");
-        if (dto.EndDate > dto.StartDate.AddDays(400)) return Err(400, "invalid", "A class run can be at most 400 days long.");
-        if (!TimeOnly.TryParse(dto.StartTime, out var start)) return Err(400, "invalid", "Start time must look like 16:30.");
-        if (!await db.Teachers.AnyAsync(t => t.Id == dto.TeacherId, ct)) return Err(400, "invalid", "Choose a teacher.");
+        var (input, error) = ValidateClass(dto.Title, dto.Subject, dto.Description, dto.TeacherId, dto.Capacity, dto.PriceCents,
+            dto.PriceNote, dto.DayOfWeek, dto.StartTime, dto.DurationMinutes, dto.StartDate, dto.EndDate, dto.Room);
+        if (input is null) return Err(400, "invalid", error!);
+        if (!await db.Teachers.AnyAsync(t => t.Id == input.TeacherId, ct)) return Err(400, "invalid", "Choose a teacher.");
+        var start = input.StartTime;
 
         var series = new ClassSeries
         {
-            Title = dto.Title.Trim(), Subject = dto.Subject.Trim(), Description = dto.Description,
-            TeacherId = dto.TeacherId, Capacity = dto.Capacity, PriceCents = dto.PriceCents,
-            PriceNote = string.IsNullOrWhiteSpace(dto.PriceNote) ? "per term" : dto.PriceNote.Trim(),
-            DayOfWeek = dto.DayOfWeek, StartTime = start, DurationMinutes = dto.DurationMinutes,
-            StartDate = dto.StartDate, EndDate = dto.EndDate, Room = dto.Room
+            Title = input.Title, Subject = input.Subject, Description = input.Description,
+            TeacherId = input.TeacherId, Capacity = input.Capacity, PriceCents = input.PriceCents,
+            PriceNote = input.PriceNote ?? "per term",
+            DayOfWeek = input.DayOfWeek, StartTime = start, DurationMinutes = input.DurationMinutes,
+            StartDate = input.StartDate, EndDate = input.EndDate, Room = input.Room
         };
         db.ClassSeries.Add(series);
         foreach (var (s, e) in SessionGenerator.Generate(series.DayOfWeek, start, series.DurationMinutes,
@@ -134,6 +154,23 @@ public static class TenantEndpoints
         db.DomainEvents.Add(new DomainEvent { Type = "ClassCreated", PayloadJson = $"{{\"id\":\"{series.Id}\"}}" });
         await db.SaveChangesAsync(ct);
         return Results.Created($"classes/{series.Id}", new { id = series.Id });
+    }
+
+    private static async Task<IResult> UpdateClass(Guid id, UpdateClassDto dto, TenantContext tc, ClassService svc, CancellationToken ct)
+    {
+        if (OwnerOnly(tc) is { } denied) return denied;
+        var (input, error) = ValidateClass(dto.Title, dto.Subject, dto.Description, dto.TeacherId, dto.Capacity, dto.PriceCents,
+            dto.PriceNote, dto.DayOfWeek, dto.StartTime, dto.DurationMinutes, dto.StartDate, dto.EndDate, dto.Room);
+        if (input is null) return Err(400, "invalid", error!);
+        if (dto.Note?.Length > 1000) return Err(400, "invalid", "The message to families can be at most 1000 characters.");
+        return ToHttp(await svc.UpdateAsync(id, input, dto.Note, ct));
+    }
+
+    private static async Task<IResult> DeleteClass(Guid id, DeleteClassDto dto, TenantContext tc, ClassService svc, CancellationToken ct)
+    {
+        if (OwnerOnly(tc) is { } denied) return denied;
+        if (dto.Note?.Length > 1000) return Err(400, "invalid", "The message to families can be at most 1000 characters.");
+        return ToHttp(await svc.DeleteAsync(id, dto.Note, ct));
     }
 
     private static async Task<IResult> GetCalendar(AppDbContext db, DateTimeOffset? from, DateTimeOffset? to, CancellationToken ct)

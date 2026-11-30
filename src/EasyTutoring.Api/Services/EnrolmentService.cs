@@ -7,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EasyTutoring.Api.Services;
 
-public enum Outcome { Ok, NotFound, Full, Conflict, SeatsAvailable, Expired }
+public enum Outcome { Ok, NotFound, Full, Conflict, SeatsAvailable, Expired, Forbidden, Invalid }
 
 public sealed record Result(Outcome Outcome, Guid? Id = null, string? Message = null);
 
@@ -203,7 +203,7 @@ public sealed class EnrolmentService(AppDbContext db, TenantContext tenant, Time
     }
 
     /// <summary>Offers free seats (FIFO) to waiting families. Call inside the series lock.</summary>
-    private async Task PromoteWaitlistAsync(ClassSeries series, CancellationToken ct)
+    public async Task PromoteWaitlistAsync(ClassSeries series, CancellationToken ct)
     {
         var (enrolled, offers) = await CountsAsync(series.Id, ct);
         var free = SeatRules.SeatsLeft(series.Capacity, enrolled, offers);
