@@ -1,19 +1,26 @@
 # EasyTutoring
 
-Multi-tenant web app that helps private tutoring and coaching centres manage classes, bookings, waitlists and (soon) student progress.
-Two personas: **centre owners** and **parents**. Mobile-first, installable as a PWA, cheap to run.
+Multi-tenant web app that helps private tutoring and coaching centres manage classes, bookings, waitlists, fees, homework and student progress.
+Three roles: **centre owners**, **teachers** and **parents**. Mobile-first, installable as a PWA, cheap to run.
 
 > New here? Pick your machine: **[macOS guide](docs/getting-started-macos.md)** or **[Windows guide](docs/getting-started-windows.md)**.
 > Everything is documented in **[docs/](docs/README.md)**.
 
-## What works today (first vertical slice)
+## What works today
 - Passwordless sign-in by emailed single-use link (in development the link is also shown on the sign-in screen).
-- Owner: add teachers, add classes (weekly sessions generated in Sydney time, DST-safe), see fill rates, waitlist demand and empty-seat value, add families.
-- Parent: see kids' classes, enrol, cancel, join a waitlist, accept a seat offer; every action gives an instant confirmation and a persistent alert.
+- **Owner:** add teachers (and invite them to sign in), add, edit and delete classes (weekly sessions generated in Sydney time, DST-safe;
+  families are told about changes), see fill rates, waitlist demand and empty-seat value, add families, track fees (paid / pending)
+  and send gentle payment reminders.
+- **Teacher:** sees only their own classes; roster with student notes; homework with PDFs and a hand-in grid; their own curricula with
+  per-class progress and reusable worksheets; a one-minute after-class wrap-up (attendance, topics covered, a note, homework);
+  progress check-ins per student; messages to every family in a class.
+- **Parent:** see kids' classes, enrol, cancel, join a waitlist, accept a seat offer; per class: homework (and whether it was handed in),
+  topics covered, attendance, the teacher's shared notes, check-ins and messages. Every action gives an instant confirmation and an alert.
 - Capacity can never be exceeded (row lock per class); freed seats are offered first-in-first-out for 24 hours, then pass on.
 - Tenant isolation in three layers: EF query filters, Postgres Row-Level Security, and a write guard.
 
-Not built yet: makeup classes, progress/homework/tests, payments (fees are displayed; pay the centre directly), SMS. See the [roadmap](planning/03-roadmap.md).
+Not built yet: makeup classes, tests/scores and term reports, online payments (pay the centre directly), SMS.
+See [PROGRESS.md](PROGRESS.md) and the [roadmap](planning/03-roadmap.md).
 
 ## Quick start
 

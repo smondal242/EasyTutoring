@@ -1,52 +1,46 @@
 # Progress snapshot (updated 2026-11-30)
 
-## Rename and macOS readiness (2026-11-30)
-- Project renamed to **EasyTutoring** everywhere: solution, projects, namespaces, database `easytutoring`, roles `easytutoring_owner` / `easytutoring_app`,
-  env vars `EASYTUTORING_*`, cookie, CSRF header, PWA name. Rebuilt, 27/27 tests pass against the new database on Windows.
-  The old `coaching` database and `coaching_*` roles still exist in the Podman Postgres container; drop them when convenient
-  (`DROP DATABASE coaching WITH (FORCE); DROP ROLE coaching_app; DROP ROLE coaching_owner;`).
-- macOS: setup starts a bundled Postgres when none is running, checks the container engine (Podman machine) and compose, `dev.sh` is robust,
-  `doctor.sh`, `reset-db.sh` and a `Makefile` added; npm lockfile verified to contain macOS (arm64/x64) native packages.
-  **Not run on a real Mac yet**: scripts were syntax-checked (`bash -n`) and the Windows equivalents were run, so expect to fix small things on first Mac run.
-- Documentation expanded: [docs/](docs/README.md) (macOS/Windows guides, architecture, database, API, frontend, configuration, development, testing,
-  security, troubleshooting) and CONTRIBUTING.md.
-- Leftover: `src/CoachingManagement.Api/` (old folder) could not be removed because Visual Studio locked it; delete it by hand after closing Visual Studio.
-  The repo folder itself is still named `CoachingManagement`; rename it when no tool has it open.
+Working notes for whoever picks this up next (human or Claude). Rules and how-tos live in [CLAUDE.md](CLAUDE.md).
 
-## Done and verified on the dev laptop
-- Solution builds; 27 of 27 tests pass (11 unit + 16 API tests, including the 12 database tests: tenant isolation via
-  Row-Level Security, 20 concurrent enrolments vs capacity 3, waitlist offer/expiry).
-- Database `easytutoring` created inside the existing Podman container `postgres-17-6` (localhost:5432), owned by `easytutoring_owner`,
-  with the restricted `easytutoring_app` runtime role. Migrations applied and seed data loaded; RLS enabled on all 9 tenant tables.
-  Other databases in that container were not touched.
-- End-to-end API walkthrough passed against the real DB: sign-in link, owner/parent permissions, other-tenant access blocked (404),
-  full class (409), waitlist join, FIFO offer on cancellation, accept offer, confirmations in alerts.
-- Web dev server starts and proxies `/api` to the API; production build succeeds.
-- Podman-compatible: compose uses fully qualified images and `host.containers.internal`; scripts prefer `podman`, fall back to `docker`.
-- Offer deadlines in messages now show Sydney time.
+## Where things stand
+`main` at `e1e703e`. 50 tests pass (11 unit + 39 API/database). Migrations: `Initial`, `EnableRowLevelSecurity`, `AddPayments`,
+`AddTeaching`, `ClassroomTools`, all applied to the local database. Everything below was checked in a real browser unless marked otherwise.
 
-## UI redesign (2026-11-30)
-- New design system: Tailwind 4 semantic tokens (light/dark/system, flash-free), Inter variable font, shadcn-style primitives on
-  Radix (confirm dialogs), lucide icons, sonner toasts, skeleton loaders, capacity bars, avatars. Responsive: sidebar on desktop,
-  top bar + bottom tab bar on phones.
-- Checked in a real browser at desktop and phone widths in light and dark: login, parent home, classes, owner dashboard.
-- Sign-in emails are now sent in the background, so sign-in responds in about 0.5 s even with no mail server.
-- Not yet eyeballed: Add class, Families, Alerts screens, and the confirm dialog (they build and use the same primitives).
+| Commit | Feature |
+|---|---|
+| `18f9f7e` | Initial app: multi-tenant classes, enrolment with capacity lock, waitlist with 24 h offers, owner dashboard, parent portal, PWA, docs, macOS readiness (`.gitattributes`, `.gitignore`, setup race fix) |
+| `2e38386` | **Edit class** (owner): schedule/dates/teacher/room/fee/capacity; upcoming sessions rebuilt; capacity can't drop below enrolled + offers; extra seats go to the waitlist; **delete class** cancels places and sessions. Families get a `class_updated` / `class_deleted` alert with an optional message |
+| `026f3dc` | **Fees** (owner): per-family paid (green) / pending (red, amount) using the class's current fee minus payments; mark paid / undo; gentle reminder (alert + email) listing child, class and amount, max once per 24 h. API project moved under `src` in the `.sln` |
+| `b8cc3ea` | **Teacher view, phase 1**: teacher logins (owner invites from Families), teachers see only their classes; roster with student notes; homework with PDF attachments (stored in Postgres behind `IFileStore`); teacher-owned curricula shared across classes with per-class progress; after-class wrap-up (attendance, topics covered/partly, note optionally shared, homework). Parent "Homework & progress" page per child and class |
+| `e1e703e` | **Teacher view, phase 2**: homework hand-in grid (done/late/missing; parents see only their child); progress check-ins (on track / needs attention / excelling, private unless shared, history kept); class messages to families; reusable PDFs on curriculum topics. Fixed curriculum editor hiding topic titles |
 
 ## Not verified yet
-- Clicking through the UI screens in a browser (API and proxy are verified, the React screens were only built and typechecked).
-- `scripts\*.ps1` were not executed: this laptop's PowerShell policy blocks unsigned scripts. The same steps were run by hand. See README for the workaround.
-- Mailpit: its image could not be pulled (corporate TLS inspection: `x509: certificate signed by unknown authority`). Optional; sign-in works via the on-screen link.
-- The `--profile full` container build (Dockerfile) has not been built.
+- **Phone-width layouts** of the teacher pages, Fees, and the parent "Homework & progress" page (built responsive, not looked at).
+- **Owner using the teacher pages** (Lessons button on a class card): covered by tests, not clicked through.
+- **Emails** (fee reminders, sign-in links, invites): Mailpit can't be pulled on this laptop (corporate TLS inspection), so emails fail
+  to send and are logged; the in-app alerts work. Email text is covered by tests.
+- **PDF inline viewing** in a normal browser: the headers are correct, but Claude's browser pane has no PDF viewer.
+- **macOS**: scripts are syntax-checked and the Windows equivalents run; not yet run on a real Mac.
+- **Docker image** (`--profile full`, `Dockerfile`) has never been built.
+- `scripts\*.ps1` are blocked by this laptop's PowerShell execution policy (and `npm.ps1` too); steps are run by hand.
 
-## Next steps
-1. Open http://localhost:5173 and click through both personas (README has accounts and a waitlist exercise).
-2. Next features (roadmap Phase 3-4): makeup classes and attendance, progress/homework/tests with traffic-light trend, richer owner analytics.
-3. Waitlist expiry works through a built-in timer; add a scheduled job/endpoint if the cloud app scales to zero.
-4. Add Playwright end-to-end tests; generate the TS API client from OpenAPI.
-5. Commit (nothing is committed yet).
+## Known limitations and decisions
+- Fees use the class's **current** fee (editing a fee changes what existing families owe). No partial-payment UI (the API supports it).
+- Waitlist offer expiry runs on an in-process timer; needs a scheduled job if the cloud app scales to zero.
+- Absent students do not trigger an alert to parents (deliberately, to avoid noise); attendance is visible on the parent page.
+- Deleting a class is a soft delete (status `Archived`); history is kept.
+- Files are in Postgres (`attachment_blobs`). Move to S3/Azure Blob by adding another `IFileStore` when volume grows.
 
-## Notes
-- `nuget.config` uses nuget.org only (machine-wide config points at an unreachable corporate feed).
+## Next steps (suggested)
+1. **Phase 3, progress reporting:** tests/scores per class, a printable term report per student (attendance, homework rate,
+   topics covered, latest check-ins), AI-drafted report comments the teacher approves (roadmap Phase 4).
+2. **Makeup classes**: book an absent student into a spare seat in another session (roadmap Phase 3).
+3. Look at the new screens at phone width; add Playwright end-to-end tests for the main flows per role.
+4. Generate the TypeScript API client from OpenAPI instead of hand-written types in `web/src/api.ts`.
+
+## Housekeeping
+- The old `coaching` database and `coaching_app` / `coaching_owner` roles still exist in the `postgres-17-6` container. Drop when convenient:
+  `podman exec postgres-17-6 psql -U postgres -c "DROP DATABASE coaching WITH (FORCE);" -c "DROP ROLE coaching_app;" -c "DROP ROLE coaching_owner;"`
+- `nuget.config` uses nuget.org only (the machine-wide config points at an unreachable corporate feed).
 - npm only installs versions older than about 3 days on this machine; `web/package-lock.json` pins what resolved.
-- Cloud cost figures in docs/deployment.md are indicative.
+- Cloud cost figures in `docs/deployment.md` are indicative.
