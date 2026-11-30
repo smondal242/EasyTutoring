@@ -136,6 +136,7 @@ public sealed class DbFixture : IAsyncLifetime
         services.AddSingleton<TimeProvider>(Clock);
         services.AddScoped<EnrolmentService>();
         services.AddScoped<ClassService>();
+        services.AddScoped<FeeService>();
         return services.BuildServiceProvider();
     }
 

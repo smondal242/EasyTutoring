@@ -12,6 +12,8 @@ public record UpdateClassDto(
     int PriceCents, string? PriceNote, DayOfWeek DayOfWeek, string StartTime, int DurationMinutes,
     DateOnly StartDate, DateOnly EndDate, string? Room, string? Note);
 public record DeleteClassDto(string? Note);
+/// <summary>AmountCents null = everything outstanding for that enrolment ("Mark as paid").</summary>
+public record RecordPaymentDto(int? AmountCents, string? Note);
 public record StudentRefDto(Guid StudentId);
 public record InviteParentDto(string Email, string Name, string StudentFirstName, string? YearLevel);
 

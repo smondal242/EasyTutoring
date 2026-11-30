@@ -67,6 +67,30 @@ export interface Analytics {
   classes: { classId: string; title: string; capacity: number; enrolled: number; waitlistCount: number; fillRate: number }[]
 }
 
+export interface FeeLine {
+  enrolmentId: string; studentId: string; studentName: string; classId: string; classTitle: string; priceNote: string
+  feeCents: number; paidCents: number; outstandingCents: number; lastPaymentId: string | null
+}
+export interface FamilyFees {
+  userId: string; name: string; email: string; status: 'paid' | 'owing' | 'none'
+  feeCents: number; paidCents: number; outstandingCents: number; lastRemindedAt: string | null; lines: FeeLine[]
+}
+export interface FeesSummary {
+  totalFeeCents: number; totalPaidCents: number; totalOutstandingCents: number
+  familiesPaid: number; familiesOwing: number; families: FamilyFees[]
+}
+
+/** "3 hours ago", "2 days ago" */
+export const ago = (iso: string) => {
+  const mins = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000))
+  if (mins < 1) return 'just now'
+  if (mins < 60) return `${mins} min ago`
+  const h = Math.round(mins / 60)
+  if (h < 24) return `${h} hour${h === 1 ? '' : 's'} ago`
+  const d = Math.round(h / 24)
+  return `${d} day${d === 1 ? '' : 's'} ago`
+}
+
 /** "$480" for whole dollars, "$480.50" otherwise. */
 export const money = (cents: number) =>
   new Intl.NumberFormat('en-AU', { style: 'currency', currency: 'AUD', minimumFractionDigits: cents % 100 === 0 ? 0 : 2 }).format(cents / 100)

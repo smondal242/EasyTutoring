@@ -8,6 +8,7 @@ import Home from './pages/Home'
 import ClassesPage from './pages/ClassesPage'
 import NewClass from './pages/NewClass'
 import Families from './pages/Families'
+import Fees from './pages/Fees'
 import Notifications from './pages/Notifications'
 
 export default function App() {
@@ -28,6 +29,7 @@ export default function App() {
             <Route path="classes/new" element={<NewClass />} />
             <Route path="classes/:id/edit" element={<NewClass />} />
             <Route path="families" element={<Families />} />
+            <Route path="fees" element={<Fees />} />
             <Route path="notifications" element={<Notifications />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

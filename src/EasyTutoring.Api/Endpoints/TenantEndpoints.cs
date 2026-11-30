@@ -32,6 +32,48 @@ public static class TenantEndpoints
         g.MapPost("/notifications/{id:guid}/read", MarkRead);
         g.MapPost("/notifications/read-all", MarkAllRead);
         g.MapGet("/analytics/summary", GetAnalytics);
+        g.MapGet("/fees", GetFees);
+        g.MapPost("/fees/enrolments/{id:guid}/payments", RecordPayment);
+        g.MapPost("/fees/payments/{id:guid}/undo", UndoPayment);
+        g.MapPost("/fees/parents/{userId:guid}/remind", RemindParent);
+    }
+
+    // ---------- Fees (owner) ----------
+
+    private static async Task<IResult> GetFees(TenantContext tc, FeeService svc, CancellationToken ct)
+        => OwnerOnly(tc) ?? Results.Ok(await svc.GetAsync(ct));
+
+    private static async Task<IResult> RecordPayment(Guid id, RecordPaymentDto dto, TenantContext tc, FeeService svc, CancellationToken ct)
+    {
+        if (OwnerOnly(tc) is { } denied) return denied;
+        if (dto.Note?.Length > 500) return Err(400, "invalid", "The note can be at most 500 characters.");
+        return ToHttp(await svc.RecordPaymentAsync(id, dto.AmountCents, dto.Note, ct));
+    }
+
+    private static async Task<IResult> UndoPayment(Guid id, TenantContext tc, FeeService svc, CancellationToken ct)
+        => OwnerOnly(tc) ?? ToHttp(await svc.UndoPaymentAsync(id, ct));
+
+    private static async Task<IResult> RemindParent(Guid userId, TenantContext tc, FeeService svc, IEmailSender email,
+        ILoggerFactory logs, CancellationToken ct)
+    {
+        if (OwnerOnly(tc) is { } denied) return denied;
+        var (result, message) = await svc.RemindAsync(userId, ct);
+        if (message is not null)
+        {
+            // Email in the background so the button responds instantly even if the mail server is slow or down.
+            // The in-app alert is already saved, so the parent sees the reminder either way.
+            var log = logs.CreateLogger("FeeReminders");
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+                    await email.SendAsync(message.To, message.Subject, message.Body, timeout.Token);
+                }
+                catch (Exception ex) { log.LogError(ex, "Could not email fee reminder to {Email}", message.To); }
+            }, CancellationToken.None);
+        }
+        return ToHttp(result);
     }
 
     private static IResult Err(int status, string code, string message)

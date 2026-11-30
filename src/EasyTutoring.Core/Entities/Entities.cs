@@ -107,6 +107,19 @@ public class Enrolment : TenantEntity
     public DateTimeOffset? CancelledAt { get; set; }
 }
 
+/// <summary>
+/// Money received for one enrolment (recorded by the owner; families pay the centre directly).
+/// Fee owed for an active enrolment = the class fee; outstanding = fee - sum of its payments.
+/// </summary>
+public class Payment : TenantEntity
+{
+    public Guid EnrolmentId { get; set; }
+    public int AmountCents { get; set; }
+    public DateTimeOffset PaidAt { get; set; } = DateTimeOffset.UtcNow;
+    public Guid? RecordedByUserId { get; set; }
+    public string? Note { get; set; }
+}
+
 public enum WaitlistStatus { Waiting = 1, Offered = 2, Accepted = 3, Expired = 4, Removed = 5 }
 
 public class WaitlistEntry : TenantEntity

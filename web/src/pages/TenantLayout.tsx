@@ -1,6 +1,6 @@
 import { NavLink, Navigate, Outlet } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Bell, CalendarDays, GraduationCap, LayoutDashboard, LogOut, Users, type LucideIcon } from 'lucide-react'
+import { Bell, CalendarDays, GraduationCap, LayoutDashboard, LogOut, Users, Wallet, type LucideIcon } from 'lucide-react'
 import { api, type NotificationItem } from '../api'
 import { base, tq, useMe, useSlug } from '../hooks'
 import { Avatar, Loading } from '../ui'
@@ -29,6 +29,7 @@ export default function TenantLayout() {
         { path: '', label: 'Today', icon: LayoutDashboard },
         { path: 'classes', label: 'Classes', icon: CalendarDays },
         { path: 'families', label: 'Families', icon: Users },
+        { path: 'fees', label: 'Fees', icon: Wallet },
         { path: 'notifications', label: 'Alerts', icon: Bell },
       ]
     : [

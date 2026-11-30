@@ -54,6 +54,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(o =>
 builder.Services.AddScoped<MagicLinkService>();
 builder.Services.AddScoped<EnrolmentService>();
 builder.Services.AddScoped<ClassService>();
+builder.Services.AddScoped<FeeService>();
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
     builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 else

@@ -27,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
     public DbSet<StudentGuardian> StudentGuardians => Set<StudentGuardian>();
     public DbSet<Enrolment> Enrolments => Set<Enrolment>();
     public DbSet<WaitlistEntry> WaitlistEntries => Set<WaitlistEntry>();
+    public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<DomainEvent> DomainEvents => Set<DomainEvent>();
 
@@ -34,7 +35,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
     public static readonly string[] TenantTables =
     [
         "teachers", "class_series", "class_sessions", "students", "student_guardians",
-        "enrolments", "waitlist_entries", "notifications", "domain_events"
+        "enrolments", "waitlist_entries", "notifications", "domain_events", "payments"
     ];
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
@@ -59,6 +60,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         b.Entity<WaitlistEntry>().HasIndex(x => new { x.TenantId, x.SeriesId, x.Status });
         b.Entity<WaitlistEntry>().HasIndex(x => new { x.StudentId, x.SeriesId }).IsUnique()
             .HasFilter("status IN ('Waiting','Offered')");
+        b.Entity<Payment>().HasIndex(x => new { x.TenantId, x.EnrolmentId });
         b.Entity<Notification>().HasIndex(x => new { x.TenantId, x.UserId, x.CreatedAt });
         b.Entity<DomainEvent>().HasIndex(x => new { x.TenantId, x.OccurredAt });
         b.Entity<DomainEvent>().Property(x => x.PayloadJson).HasColumnType("jsonb");
@@ -86,6 +88,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         Fk<WaitlistEntry, Tenant>(x => x.TenantId);
         Fk<WaitlistEntry, Student>(x => x.StudentId);
         Fk<WaitlistEntry, ClassSeries>(x => x.SeriesId);
+        Fk<Payment, Tenant>(x => x.TenantId);
+        Fk<Payment, Enrolment>(x => x.EnrolmentId);
+        Fk<Payment, AppUser>(x => x.RecordedByUserId);
         Fk<Notification, Tenant>(x => x.TenantId);
         Fk<Notification, AppUser>(x => x.UserId);
         Fk<DomainEvent, Tenant>(x => x.TenantId);
@@ -97,6 +102,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         TenantFilter<StudentGuardian>(b);
         TenantFilter<Enrolment>(b);
         TenantFilter<WaitlistEntry>(b);
+        TenantFilter<Payment>(b);
         TenantFilter<Notification>(b);
         TenantFilter<DomainEvent>(b);
     }
