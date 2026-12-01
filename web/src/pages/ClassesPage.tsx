@@ -1,11 +1,18 @@
-import { Link } from 'react-router-dom'
+import { useMemo } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
-import { CalendarDays, Check, Clock, MapPin, NotebookPen, Pencil, Plus, Sparkles, Users } from 'lucide-react'
+import { BookOpen, CalendarDays, Check, Clock, MapPin, NotebookPen, Pencil, Plus, SearchX, Sparkles, Users } from 'lucide-react'
 import { api, fmtDateTime, fmtRange, money, to12h, type ClassItem, type Student } from '../api'
 import { useAction } from '../actions'
 import { base, tq, useMe, useSlug } from '../hooks'
 import { Avatar, Badge, Button, CapacityBar, Card, Empty, ErrorBox, Loading, PageTitle, useConfirm } from '../ui'
 import { hueOf } from '../lib/utils'
+import { applyFilters, emptyFilters, filtersFromParams, filtersToParams } from '../lib/classFilters'
+import { parseYear } from '../lib/years'
+import ClassFilterBar from './ClassFilterBar'
+
+/** Below this many classes a filter bar is clutter, so it only appears once the list is long enough (or a filter is already on). */
+const MIN_CLASSES_FOR_FILTERS = 6
 
 export default function ClassesPage() {
   const slug = useSlug()
@@ -17,20 +24,46 @@ export default function ClassesPage() {
     queryFn: () => api<Student[]>(`/centre/${slug}/students`),
   })
 
+  const [params, setParams] = useSearchParams()
+  const filters = useMemo(() => filtersFromParams(params), [params])
+  const setFilters = (f: typeof emptyFilters) => setParams(filtersToParams(f), { replace: true })
+  const shown = useMemo(() => applyFilters(classes.data ?? [], filters), [classes.data, filters])
+
   if (classes.isLoading) return <Loading />
   if (classes.error) return <ErrorBox error={classes.error} />
   const names = new Map((students.data ?? []).map(s => [s.id, s.firstName]))
+  const all = classes.data ?? []
+  const filtering = filtersToParams(filters).size > 0
+  // A parent can jump to the year of each child whose year we can read from how the centre registered them.
+  const kids = (students.data ?? []).flatMap(s => { const year = parseYear(s.yearLevel); return year === null ? [] : [{ id: s.id, name: s.firstName, year }] })
 
   return (
     <div className="space-y-5">
       <PageTitle sub={isOwner ? 'Your timetable, capacity and fees.' : 'Book a class, join a waitlist, or change a booking.'}
-        action={isOwner ? <Button asChild className="hidden sm:inline-flex"><Link to={`${base(slug)}/classes/new`}><Plus />Add class</Link></Button> : undefined}>
+        action={isOwner ? (
+          <div className="hidden gap-2 sm:flex">
+            <Button asChild variant="outline"><Link to={`${base(slug)}/subjects`}><BookOpen />Subjects</Link></Button>
+            <Button asChild><Link to={`${base(slug)}/classes/new`}><Plus />Add class</Link></Button>
+          </div>
+        ) : undefined}>
         Classes
       </PageTitle>
-      {isOwner && <Button asChild size="lg" className="w-full sm:hidden"><Link to={`${base(slug)}/classes/new`}><Plus />Add a class</Link></Button>}
+      {isOwner && (
+        <div className="grid grid-cols-[1fr_auto] gap-2 sm:hidden">
+          <Button asChild size="lg"><Link to={`${base(slug)}/classes/new`}><Plus />Add a class</Link></Button>
+          <Button asChild size="lg" variant="outline"><Link to={`${base(slug)}/subjects`}><BookOpen />Subjects</Link></Button>
+        </div>
+      )}
+      {(all.length >= MIN_CLASSES_FOR_FILTERS || filtering) && all.length > 0 && (
+        <ClassFilterBar classes={all} filters={filters} onChange={setFilters} shown={shown.length} kids={isOwner ? [] : kids} />
+      )}
       {classes.data?.length === 0 && <Empty title="No classes yet" icon={CalendarDays} hint={isOwner ? 'Add your first class to get started.' : 'Your centre has not published classes yet.'} />}
+      {all.length > 0 && shown.length === 0 && (
+        <Empty title="No classes match" icon={SearchX} hint="Try a different year, subject, teacher or time, or clear the filters."
+          action={<Button variant="soft" onClick={() => setFilters(emptyFilters)}>Clear filters</Button>} />
+      )}
       <div className="grid gap-5 md:grid-cols-2">
-        {classes.data?.map(c => <ClassCard key={c.id} c={c} slug={slug} isOwner={isOwner} names={names} />)}
+        {shown.map(c => <ClassCard key={c.id} c={c} slug={slug} isOwner={isOwner} names={names} />)}
       </div>
     </div>
   )
@@ -49,6 +82,13 @@ function ClassCard({ c, slug, isOwner, names }: { c: ClassItem; slug: string; is
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-bold leading-tight tracking-tight">{c.title}</h2>
+            <p className="mt-1 flex flex-wrap items-center gap-1.5">
+              {c.yearLabel && <Badge tone="primary">{c.yearLabel}</Badge>}
+              {c.subject && <Badge>{c.subject}</Badge>}
+              {isOwner && c.yearLevel === null && (
+                <Link to={`${base(slug)}/classes/${c.id}/edit`} className="rounded-full"><Badge tone="warning">Set year</Badge></Link>
+              )}
+            </p>
             <p className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
               <span className="inline-flex items-center gap-1"><Clock className="size-3.5" />{c.dayOfWeek}s {to12h(c.startTime)}</span>
               <span>{c.durationMinutes} min</span>

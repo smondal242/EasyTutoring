@@ -20,6 +20,7 @@ public static class TenantEndpoints
         g.MapPost("/classes/{id:guid}/delete", DeleteClass);
         g.MapGet("/calendar", GetCalendar);
         MapVenues(g);
+        MapSubjects(g);
         g.MapGet("/teachers", GetTeachers);
         g.MapPost("/teachers", CreateTeacher);
         g.MapPost("/teachers/{id:guid}/invite", InviteTeacher);
@@ -53,6 +54,24 @@ public static class TenantEndpoints
         g.MapPost("/venues/{id:guid}/rooms", async (Guid id, SaveRoomDto dto, VenueService s, CancellationToken ct) => Created(await s.CreateRoomAsync(id, dto, ct)));
         g.MapPut("/rooms/{id:guid}", async (Guid id, SaveRoomDto dto, VenueService s, CancellationToken ct) => ToHttp(await s.UpdateRoomAsync(id, dto, ct)));
         g.MapPost("/rooms/{id:guid}/delete", async (Guid id, VenueService s, CancellationToken ct) => ToHttp(await s.DeleteRoomAsync(id, ct)));
+    }
+
+    // ---------- Subjects (owner only; the service enforces it too) ----------
+
+    private static void MapSubjects(RouteGroupBuilder g)
+    {
+        g.MapGet("/subjects", async (SubjectService s, CancellationToken ct) =>
+        {
+            var r = await s.ListAsync(ct);
+            return r.Outcome == Outcome.Ok ? Results.Ok(r.Value) : ToHttp(new Result(r.Outcome, null, r.Message));
+        });
+        g.MapPost("/subjects", async (SaveSubjectDto dto, SubjectService s, CancellationToken ct) =>
+        {
+            var r = await s.CreateAsync(dto, ct);
+            return r.Outcome == Outcome.Ok ? Results.Ok(new { id = r.Value, message = r.Message }) : ToHttp(new Result(r.Outcome, null, r.Message));
+        });
+        g.MapPut("/subjects/{id:guid}", async (Guid id, SaveSubjectDto dto, SubjectService s, CancellationToken ct) => ToHttp(await s.UpdateAsync(id, dto, ct)));
+        g.MapPost("/subjects/{id:guid}/delete", async (Guid id, SubjectService s, CancellationToken ct) => ToHttp(await s.DeleteAsync(id, ct)));
     }
 
     // ---------- Fees (owner) ----------
@@ -123,9 +142,12 @@ public static class TenantEndpoints
     {
         var now = DateTimeOffset.UtcNow;
         var series = await db.ClassSeries.AsNoTracking().Where(s => s.Status == ClassStatus.Active)
-            .OrderBy(s => s.DayOfWeek).ThenBy(s => s.StartTime).ToListAsync(ct);
+            .ToListAsync(ct);
+        // Monday first, Sunday last (the enum starts the week on Sunday), then by start time.
+        series = series.OrderBy(s => ((int)s.DayOfWeek + 6) % 7).ThenBy(s => s.StartTime).ThenBy(s => s.Title).ToList();
         var teachers = await db.Teachers.AsNoTracking().ToDictionaryAsync(t => t.Id, ct);
         var rooms = await db.LoadRoomInfoAsync(ct);
+        var subjectNames = await db.LoadSubjectNamesAsync(ct);
 
         var enrolled = await db.Enrolments.Where(e => e.Status == EnrolmentStatus.Active)
             .GroupBy(e => e.SeriesId).Select(x => new { x.Key, N = x.Count() }).ToDictionaryAsync(x => x.Key, x => x.N, ct);
@@ -165,7 +187,8 @@ public static class TenantEndpoints
             waiting.TryGetValue(s.Id, out var wt);
             teachers.TryGetValue(s.TeacherId, out var teacher);
             var where = s.RoomId is { } rid && rooms.TryGetValue(rid, out var info) ? info : null;
-            return new ClassDto(s.Id, s.Title, s.Subject, s.Description, s.TeacherId, teacher?.Name ?? "", teacher?.Bio,
+            return new ClassDto(s.Id, s.Title, s.SubjectId, subjectNames.GetValueOrDefault(s.SubjectId, ""), s.YearLevel,
+                s.YearLevel is { } yl ? YearRules.Label(yl) : null, s.Description, s.TeacherId, teacher?.Name ?? "", teacher?.Bio,
                 s.Capacity, en, SeatRules.SeatsLeft(s.Capacity, en, off), wt, s.PriceCents, s.PriceNote,
                 s.DayOfWeek, s.StartTime.ToString("HH:mm"), s.DurationMinutes, s.StartDate, s.EndDate, where?.Label, s.RoomId, where?.VenueName, where?.Address,
                 mine.TryGetValue(s.Id, out var m) ? m : []);
@@ -174,11 +197,14 @@ public static class TenantEndpoints
     }
 
     /// <summary>Shared validation for create and edit. Returns the cleaned input, or an error message.</summary>
-    private static (ClassInput? Input, string? Error) ValidateClass(string title, string subject, string? description,
+    private static (ClassInput? Input, string? Error) ValidateClass(string title, Guid subjectId, int? yearLevel, string? description,
         Guid teacherId, int capacity, int priceCents, string? priceNote, DayOfWeek day, string startTime,
         int durationMinutes, DateOnly startDate, DateOnly endDate, Guid? roomId)
     {
         if (string.IsNullOrWhiteSpace(title)) return (null, "Class name is required.");
+        if (subjectId == Guid.Empty) return (null, "Choose a subject from the list.");
+        if (yearLevel is not { } year) return (null, "Choose the year level this class teaches.");
+        if (!YearRules.IsValid(year)) return (null, "Choose a year level from Kindergarten to Year 12.");
         if (capacity is < 1 or > 200) return (null, "Capacity must be between 1 and 200.");
         if (priceCents < 0) return (null, "Price cannot be negative.");
         if (durationMinutes is < 15 or > 480) return (null, "Duration must be 15 to 480 minutes.");
@@ -187,16 +213,18 @@ public static class TenantEndpoints
         if (endDate > startDate.AddDays(400)) return (null, "A class run can be at most 400 days long.");
         if (!TimeOnly.TryParse(startTime, CultureInfo.InvariantCulture, out var start)) return (null, "Start time must look like 16:30.");
         static string? Clean(string? s) => string.IsNullOrWhiteSpace(s) ? null : s.Trim();
-        return (new ClassInput(title.Trim(), (subject ?? "").Trim(), Clean(description), teacherId, capacity, priceCents,
+        return (new ClassInput(title.Trim(), subjectId, year, Clean(description), teacherId, capacity, priceCents,
             Clean(priceNote), day, start, durationMinutes, startDate, endDate, roomId), null);
     }
 
-    private static async Task<IResult> CreateClass(CreateClassDto dto, AppDbContext db, TenantContext tc, VenueService venues, CancellationToken ct)
+    private static async Task<IResult> CreateClass(CreateClassDto dto, AppDbContext db, TenantContext tc, VenueService venues,
+        SubjectService subjects, CancellationToken ct)
     {
         if (OwnerOnly(tc) is { } denied) return denied;
-        var (input, error) = ValidateClass(dto.Title, dto.Subject, dto.Description, dto.TeacherId, dto.Capacity, dto.PriceCents,
+        var (input, error) = ValidateClass(dto.Title, dto.SubjectId, dto.YearLevel, dto.Description, dto.TeacherId, dto.Capacity, dto.PriceCents,
             dto.PriceNote, dto.DayOfWeek, dto.StartTime, dto.DurationMinutes, dto.StartDate, dto.EndDate, dto.RoomId);
         if (input is null) return Err(400, "invalid", error!);
+        if (await subjects.CheckClassSubjectAsync(input.SubjectId, null, ct) is { } subjectProblem) return ToHttp(subjectProblem);
         if (await venues.CheckClassRoomAsync(input.RoomId, input.DayOfWeek, input.StartTime, input.DurationMinutes,
                 input.StartDate, input.EndDate, null, ct) is { } roomProblem) return ToHttp(roomProblem);
         if (!await db.Teachers.AnyAsync(t => t.Id == input.TeacherId, ct)) return Err(400, "invalid", "Choose a teacher.");
@@ -204,7 +232,7 @@ public static class TenantEndpoints
 
         var series = new ClassSeries
         {
-            Title = input.Title, Subject = input.Subject, Description = input.Description,
+            Title = input.Title, SubjectId = input.SubjectId, YearLevel = input.YearLevel, Description = input.Description,
             TeacherId = input.TeacherId, Capacity = input.Capacity, PriceCents = input.PriceCents,
             PriceNote = input.PriceNote ?? "per term",
             DayOfWeek = input.DayOfWeek, StartTime = start, DurationMinutes = input.DurationMinutes,
@@ -222,7 +250,7 @@ public static class TenantEndpoints
     private static async Task<IResult> UpdateClass(Guid id, UpdateClassDto dto, TenantContext tc, ClassService svc, CancellationToken ct)
     {
         if (OwnerOnly(tc) is { } denied) return denied;
-        var (input, error) = ValidateClass(dto.Title, dto.Subject, dto.Description, dto.TeacherId, dto.Capacity, dto.PriceCents,
+        var (input, error) = ValidateClass(dto.Title, dto.SubjectId, dto.YearLevel, dto.Description, dto.TeacherId, dto.Capacity, dto.PriceCents,
             dto.PriceNote, dto.DayOfWeek, dto.StartTime, dto.DurationMinutes, dto.StartDate, dto.EndDate, dto.RoomId);
         if (input is null) return Err(400, "invalid", error!);
         if (dto.Note?.Length > 1000) return Err(400, "invalid", "The message to families can be at most 1000 characters.");
@@ -243,13 +271,14 @@ public static class TenantEndpoints
         if (end - start > TimeSpan.FromDays(120)) end = start.AddDays(120);
 
         var rooms = await db.LoadRoomInfoAsync(ct);
+        var subjectNames = await db.LoadSubjectNamesAsync(ct);
         var rows = await (from s in db.ClassSessions.AsNoTracking()
                            join c in db.ClassSeries.AsNoTracking() on s.SeriesId equals c.Id
                            join t in db.Teachers.AsNoTracking() on c.TeacherId equals t.Id
                            where s.StartsAt >= start && s.StartsAt < end && c.Status == ClassStatus.Active
                            orderby s.StartsAt
                            select new { s, c, t.Name }).ToListAsync(ct);
-        var items = rows.Select(x => new CalendarItemDto(x.s.Id, x.c.Id, x.c.Title, x.c.Subject, x.Name, x.s.StartsAt, x.s.EndsAt,
+        var items = rows.Select(x => new CalendarItemDto(x.s.Id, x.c.Id, x.c.Title, subjectNames.GetValueOrDefault(x.c.SubjectId, ""), x.Name, x.s.StartsAt, x.s.EndsAt,
             x.c.RoomId is { } rid && rooms.TryGetValue(rid, out var info) ? info.Label : null, x.s.Status.ToString()));
         return Results.Ok(items);
     }

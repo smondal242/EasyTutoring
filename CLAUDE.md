@@ -20,11 +20,11 @@ Current state and next steps: [PROGRESS.md](PROGRESS.md). Full docs: [docs/](doc
 | `src/EasyTutoring.Migrator` | Applies migrations; `--seed` adds demo data (idempotent, also upgrades old DBs); `--add-platform-admin <email>` |
 | `tests/EasyTutoring.Core.Tests` | Pure rule tests |
 | `tests/EasyTutoring.Api.Tests` | Service tests against real Postgres via `DbFixture` (`Scope(tenant, user, role)`) |
-| `web/src` | `api.ts` (types + fetch helpers), `teaching.tsx` (shared teaching UI), `ui.tsx`, `pages/`, `pages/teach/` |
+| `web/src` | `api.ts` (types + fetch helpers), `teaching.tsx` (shared teaching UI), `ui.tsx`, `lib/` (`years.ts`, `classFilters.ts` + vitest tests), `pages/`, `pages/teach/` |
 
 Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edit/delete class), `FeeService`,
 `TeachingService` (+ `TeachingAccess`), `CurriculumService`, `ClassroomService` (hand-in grid, progress, messages), `AssessmentService` (tests/scores, release to families),
-`ReportService` (printable term report), `VenueService` (owner-only venues/rooms, room clash rule `Core/Rules/RoomRules.cs`), `PlatformService` (create centre + owner, add owner, resend link, counts), `IFileStore`/`DbFileStore`. Report maths lives in `Core/Rules/ReportRules.cs`.
+`ReportService` (printable term report), `VenueService` (owner-only venues/rooms, room clash rule `Core/Rules/RoomRules.cs`), `SubjectService` (owner-only subject list; year levels and default subjects in `Core/Rules/ClassCatalogRules.cs`), `PlatformService` (create centre + owner, add owner, resend link, counts), `IFileStore`/`DbFileStore`. Report maths lives in `Core/Rules/ReportRules.cs`.
 
 ## URLs
 - **Browser:** `/{slug}/...` (e.g. `localhost:5173/sunrise-tutoring`), plus `/login` and `/platform`. **API:** `/api/centre/{slug}/...` and `/api/platform/...`.
@@ -55,6 +55,10 @@ Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edi
 - Files: PDF only (checked by `%PDF-` magic bytes), 10 MB, ≤5 per homework/topic, served `inline` with `nosniff` + CSP.
   A file belongs to exactly one homework **or** topic (check constraint). Uploads use `.DisableAntiforgery()` and rely on the CSRF header.
 - CSRF: every non-GET `/api` call must send `X-Requested-With: easytutoring-web` (the web `api()`/`upload()` helpers do).
+- **Classes are "Year N Subject":** a class has exactly one year level (`class_series.year_level`, 0 = Kindergarten to 12, required on every save; null only on
+  older classes the owner has not edited) and a subject chosen from the centre's own list (`subjects`, owner-managed, never free text). Don't add a
+  free-text subject or a year range back. The Classes page filters (year, subject, teacher, days, time window, seats) run in the browser over the full
+  list (`web/src/lib/classFilters.ts`); the time window means the whole class fits inside. Curricula still have a free-text `subject`.
 - Times: store UTC; centre time zone `Australia/Sydney`; UI formats with `Intl` in that zone. Calendar dates are `DateOnly`.
 - Names: use `firstName()` (web) so "Ms Chen" isn't shortened to "Ms".
 - Tailwind: merge class strings with `cn()` (tailwind-merge). Plain string concatenation of `inputCls` + `w-24` silently loses `w-24`.
@@ -62,7 +66,8 @@ Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edi
 ## Run, test, migrate (Windows, this machine)
 ```powershell
 .\scripts\dev.ps1                                          # API (new window, dotnet watch) + web on http://localhost:5173
-dotnet test                                                 # 100 tests (38 core + 62 API/db); needs Postgres (see below)
+dotnet test                                                 # 126 tests (57 core + 69 API/db); needs Postgres (see below)
+(cd web; npm test)                                          # 18 web unit tests (vitest): class filters, year parsing
 dotnet run --project src/EasyTutoring.Migrator -- --seed    # apply migrations + demo data (safe to re-run)
 dotnet run --project src/EasyTutoring.Migrator -- --add-platform-admin you@example.com --name "You"   # first platform operator
 dotnet ef migrations add <Name> -p src/EasyTutoring.Data -s src/EasyTutoring.Data   # then add RLS to it by hand

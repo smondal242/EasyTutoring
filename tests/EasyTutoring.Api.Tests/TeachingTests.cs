@@ -41,9 +41,10 @@ public class TeachingTests(DbFixture fx)
         var other = new Teacher { TenantId = t, Name = "Omar Other", UserId = ou.Id };
         db.Teachers.AddRange(teacher, other);
 
+        var mathsId = await fx.SubjectIdAsync(t, "Maths");
         ClassSeries Class(string title, Teacher by) => new()
         {
-            TenantId = t, Title = title, Subject = "Maths", TeacherId = by.Id, Capacity = 8, DayOfWeek = DayOfWeek.Monday,
+            TenantId = t, Title = title, SubjectId = mathsId, YearLevel = 5, TeacherId = by.Id, Capacity = 8, DayOfWeek = DayOfWeek.Monday,
             StartTime = new TimeOnly(16, 0), StartDate = DateOnly.FromDateTime(now.UtcDateTime).AddDays(-30),
             EndDate = DateOnly.FromDateTime(now.UtcDateTime).AddDays(30)
         };

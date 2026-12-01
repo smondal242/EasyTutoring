@@ -22,7 +22,7 @@ public class ClassManagementTests(DbFixture fx)
 
         var series = new ClassSeries
         {
-            TenantId = fx.TenantA, Title = $"Edit test {Guid.NewGuid():N}"[..20], Subject = "Test", TeacherId = teachers[0].Id,
+            TenantId = fx.TenantA, Title = $"Edit test {Guid.NewGuid():N}"[..20], SubjectId = await fx.SubjectIdAsync(fx.TenantA), YearLevel = 5, TeacherId = teachers[0].Id,
             Capacity = capacity, DayOfWeek = DayOfWeek.Monday, StartTime = new TimeOnly(15, 0),
             StartDate = new DateOnly(2027, 2, 1), EndDate = new DateOnly(2027, 3, 29)
         };
@@ -41,7 +41,7 @@ public class ClassManagementTests(DbFixture fx)
         return new(series.Id, teachers[0].Id, teachers[^1].Id, guardian, ids);
     }
 
-    private static ClassInput Input(ClassSeries s) => new(s.Title, s.Subject, s.Description, s.TeacherId, s.Capacity, s.PriceCents,
+    private static ClassInput Input(ClassSeries s) => new(s.Title, s.SubjectId, s.YearLevel ?? 5, s.Description, s.TeacherId, s.Capacity, s.PriceCents,
         s.PriceNote, s.DayOfWeek, s.StartTime, s.DurationMinutes, s.StartDate, s.EndDate, s.RoomId);
 
     private async Task<ClassSeries> Series(Guid id)

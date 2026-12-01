@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ArrowLeft, Bell, Trash2, UserPlus } from 'lucide-react'
-import { api, type ClassItem, type Teacher, type Venue } from '../api'
+import { ArrowLeft, Bell, Plus, Trash2, UserPlus } from 'lucide-react'
+import { api, type ClassItem, type Subject, type Teacher, type Venue } from '../api'
+import { YEARS, yearLabel } from '../lib/years'
 import { base, tq, useSlug } from '../hooks'
 import { Avatar, Button, Card, ErrorBox, Field, Loading, PageTitle, inputCls, textareaCls, useConfirm, useToast } from '../ui'
 
@@ -20,12 +21,12 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
 }
 
 type FormState = {
-  title: string; subject: string; description: string; teacherId: string; capacity: number; price: number; priceNote: string
+  title: string; subjectId: string; yearLevel: string; description: string; teacherId: string; capacity: number; price: number; priceNote: string
   dayOfWeek: string; startTime: string; durationMinutes: number; startDate: string; endDate: string; roomId: string
 }
 
 const fromClass = (c: ClassItem): FormState => ({
-  title: c.title, subject: c.subject, description: c.description ?? '', teacherId: c.teacherId, capacity: c.capacity,
+  title: c.title, subjectId: c.subjectId, yearLevel: c.yearLevel === null ? '' : String(c.yearLevel), description: c.description ?? '', teacherId: c.teacherId, capacity: c.capacity,
   price: c.priceCents / 100, priceNote: c.priceNote, dayOfWeek: c.dayOfWeek, startTime: c.startTime,
   durationMinutes: c.durationMinutes, startDate: c.startDate, endDate: c.endDate, roomId: c.roomId ?? '',
 })
@@ -53,21 +54,30 @@ function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
   const confirm = useConfirm()
   const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<Teacher[]>(`/centre/${slug}/teachers`) })
   const venues = useQuery({ queryKey: tq(slug, 'venues'), queryFn: () => api<Venue[]>(`/centre/${slug}/venues`) })
+  const subjects = useQuery({ queryKey: tq(slug, 'subjects'), queryFn: () => api<Subject[]>(`/centre/${slug}/subjects`) })
 
   const nextMonday = new Date(); nextMonday.setDate(nextMonday.getDate() + ((8 - nextMonday.getDay()) % 7 || 7))
   const termEnd = new Date(nextMonday); termEnd.setDate(termEnd.getDate() + 7 * 10 - 1)
 
   const [f, setF] = useState<FormState>(() => existing ? fromClass(existing) : {
-    title: '', subject: '', description: '', teacherId: '', capacity: 8, price: 420, priceNote: 'per term (GST incl.)',
+    title: '', subjectId: '', yearLevel: '', description: '', teacherId: '', capacity: 8, price: 420, priceNote: 'per term (GST incl.)',
     dayOfWeek: 'Tuesday', startTime: '16:00', durationMinutes: 60, startDate: iso(nextMonday), endDate: iso(termEnd), roomId: '',
   })
   const [note, setNote] = useState('')
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setF(p => ({ ...p, [k]: v }))
+  // A new class suggests its name ("Year 6 Maths") from the year and subject until the owner types their own.
+  const [titleEdited, setTitleEdited] = useState(!!existing)
+  const nameOf = (id: string) => subjects.data?.find(x => x.id === id)?.name
+  const suggest = (p: FormState, year: string, subjectName?: string): FormState =>
+    titleEdited || year === '' || !subjectName ? p : { ...p, title: `${yearLabel(Number(year))} ${subjectName}` }
+  const pickYear = (v: string) => setF(p => suggest({ ...p, yearLevel: v }, v, nameOf(p.subjectId)))
+  /** `name` is passed for a subject that was only just added, before the list has refreshed to include it. */
+  const pickSubject = (v: string, name?: string) => setF(p => suggest({ ...p, subjectId: v }, p.yearLevel, name ?? nameOf(v)))
   const families = existing ? existing.enrolled + existing.waitlistCount : 0
   const done = () => { qc.invalidateQueries({ queryKey: ['t', slug] }); nav(`${base(slug)}/classes`) }
 
   const body = () => ({
-    ...f, teacherId: f.teacherId || teachers.data?.[0]?.id, priceCents: Math.round(f.price * 100),
+    ...f, yearLevel: f.yearLevel === '' ? null : Number(f.yearLevel), teacherId: f.teacherId || teachers.data?.[0]?.id, priceCents: Math.round(f.price * 100),
     roomId: f.roomId || null, description: f.description || null,
   })
   const save = useMutation({
@@ -114,9 +124,17 @@ function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
 
       <form onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate() }} className="space-y-5">
         <Section title="The basics">
-          <Field label="Class name"><input className={inputCls} required value={f.title} onChange={e => set('title', e.target.value)} placeholder="Year 6 Maths" /></Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Subject"><input className={inputCls} required value={f.subject} onChange={e => set('subject', e.target.value)} placeholder="Maths" /></Field>
+            <Field label="Year level" hint={existing && existing.yearLevel === null ? 'This class has no year yet. Choose the one it teaches.' : 'Each class teaches one year.'}>
+              <select className={inputCls} required value={f.yearLevel} onChange={e => pickYear(e.target.value)}>
+                <option value="">Choose a year…</option>
+                {YEARS.map(y => <option key={y} value={y}>{yearLabel(y)}</option>)}
+              </select>
+            </Field>
+            <SubjectPicker slug={slug} subjects={subjects.data ?? []} loading={subjects.isLoading} value={f.subjectId} onChange={pickSubject} />
+          </div>
+          <Field label="Class name"><input className={inputCls} required value={f.title} onChange={e => { setTitleEdited(true); set('title', e.target.value) }} placeholder="Year 6 Maths" /></Field>
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Teacher">
               <select className={inputCls} required value={f.teacherId || teachers.data?.[0]?.id || ''} onChange={e => set('teacherId', e.target.value)}>
                 {teachers.data?.length === 0 && <option value="">Add a teacher first</option>}
@@ -179,6 +197,47 @@ function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
         </Card>
       )}
     </div>
+  )
+}
+
+/** Choose the subject from the centre's list (archived ones only if the class already uses it), or add a new one without leaving the form. */
+function SubjectPicker({ slug, subjects, loading, value, onChange }: {
+  slug: string; subjects: Subject[]; loading: boolean; value: string; onChange: (id: string, name?: string) => void
+}) {
+  const qc = useQueryClient()
+  const toast = useToast()
+  const [adding, setAdding] = useState(false)
+  const [name, setName] = useState('')
+  const add = useMutation({
+    mutationFn: () => api<{ id: string; message: string }>(`/centre/${slug}/subjects`, { method: 'POST', body: { name, archived: false } }),
+    onSuccess: async r => {
+      await qc.invalidateQueries({ queryKey: tq(slug, 'subjects') })
+      toast(r.message); onChange(r.id, name.trim()); setName(''); setAdding(false)
+    },
+    onError: e => toast(e instanceof Error ? e.message : 'Could not add the subject', 'error'),
+  })
+  const options = subjects.filter(s => !s.archived || s.id === value)
+  return (
+    <Field label="Subject" hint={adding ? undefined : 'Chosen from your list, so every class spells it the same way.'}>
+      <select className={inputCls} required value={value} onChange={e => onChange(e.target.value)} disabled={loading}>
+        <option value="">Choose a subject…</option>
+        {options.map(s => <option key={s.id} value={s.id}>{s.name}{s.archived ? ' (archived)' : ''}</option>)}
+      </select>
+      {adding ? (
+        <div className="mt-2 flex gap-2">
+          <input className={inputCls} autoFocus maxLength={60} value={name} onChange={e => setName(e.target.value)} placeholder="New subject"
+            aria-label="New subject name"
+            onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (name.trim()) add.mutate() } }} />
+          <Button type="button" size="sm" className="shrink-0" loading={add.isPending} disabled={!name.trim()} onClick={() => add.mutate()}>Add</Button>
+          <Button type="button" size="sm" variant="ghost" className="shrink-0" onClick={() => { setAdding(false); setName('') }}>Cancel</Button>
+        </div>
+      ) : (
+        <p className="mt-1.5 flex flex-wrap gap-x-3 text-xs">
+          <button type="button" className="inline-flex items-center gap-1 font-medium text-primary hover:underline" onClick={() => setAdding(true)}><Plus className="size-3" />Add a subject</button>
+          <Link className="font-medium text-primary hover:underline" to={`${base(slug)}/subjects`}>Manage subjects</Link>
+        </p>
+      )}
+    </Field>
   )
 }
 

@@ -51,7 +51,7 @@ export interface MyClassStatus {
   offerExpiresAt: string | null
 }
 export interface ClassItem {
-  id: string; title: string; subject: string; description: string | null
+  id: string; title: string; subjectId: string; subject: string; yearLevel: number | null; yearLabel: string | null; description: string | null
   teacherId: string; teacherName: string; teacherBio: string | null
   capacity: number; enrolled: number; seatsLeft: number; waitlistCount: number
   priceCents: number; priceNote: string
@@ -64,6 +64,8 @@ export interface Student {
   enrolments: { enrolmentId: string; seriesId: string; title: string; dayOfWeek: string; startTime: string; teacherName: string }[]
   waitlist: { waitlistId: string; seriesId: string; title: string; status: 'Waiting' | 'Offered'; position: number | null; offerExpiresAt: string | null }[]
 }
+/** A subject in the centre's list (owner only). `usedBy` are the active classes that teach it. */
+export interface Subject { id: string; name: string; archived: boolean; usedBy: string[] }
 export interface Teacher { id: string; name: string; bio: string | null; photoUrl: string | null }
 export interface CalendarItem {
   sessionId: string; seriesId: string; title: string; subject: string; teacherName: string

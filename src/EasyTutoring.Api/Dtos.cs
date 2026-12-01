@@ -3,12 +3,12 @@ namespace EasyTutoring.Api;
 public record RequestLinkDto(string Email);
 public record CreateTeacherDto(string Name, string? Bio, string? PhotoUrl);
 public record CreateClassDto(
-    string Title, string Subject, string? Description, Guid TeacherId, int Capacity,
+    string Title, Guid SubjectId, int? YearLevel, string? Description, Guid TeacherId, int Capacity,
     int PriceCents, string? PriceNote, DayOfWeek DayOfWeek, string StartTime, int DurationMinutes,
     DateOnly StartDate, DateOnly EndDate, Guid? RoomId);
 /// <summary>Edit a class. Note (optional) is added to the message families receive.</summary>
 public record UpdateClassDto(
-    string Title, string Subject, string? Description, Guid TeacherId, int Capacity,
+    string Title, Guid SubjectId, int? YearLevel, string? Description, Guid TeacherId, int Capacity,
     int PriceCents, string? PriceNote, DayOfWeek DayOfWeek, string StartTime, int DurationMinutes,
     DateOnly StartDate, DateOnly EndDate, Guid? RoomId, string? Note);
 public record DeleteClassDto(string? Note);
@@ -23,7 +23,7 @@ public record AddOwnerDto(string Name, string Email);
 public record MyClassStatus(Guid StudentId, string State, Guid? EnrolmentId, Guid? WaitlistId, DateTimeOffset? OfferExpiresAt);
 
 public record ClassDto(
-    Guid Id, string Title, string Subject, string? Description,
+    Guid Id, string Title, Guid SubjectId, string Subject, int? YearLevel, string? YearLabel, string? Description,
     Guid TeacherId, string TeacherName, string? TeacherBio,
     int Capacity, int Enrolled, int SeatsLeft, int WaitlistCount,
     int PriceCents, string PriceNote,
@@ -54,3 +54,8 @@ public record RoomDto(Guid Id, string Name, int? Capacity, bool Archived, IReadO
 public record VenueDto(Guid Id, string Name, string? Address, bool Archived, IReadOnlyList<RoomDto> Rooms);
 public record SaveVenueDto(string Name, string? Address, bool Archived);
 public record SaveRoomDto(string Name, int? Capacity, bool Archived);
+
+// ---------- Subjects (owner only) ----------
+/// <summary>A subject with the active classes that use it.</summary>
+public record SubjectDto(Guid Id, string Name, bool Archived, IReadOnlyList<string> UsedBy);
+public record SaveSubjectDto(string Name, bool Archived);

@@ -31,6 +31,17 @@ Built and verified in a browser, **not committed yet**. 100 tests pass (38 core 
 - **Before the first real customer (e.g. YoungMinds):** deploy with a real URL, set up a sending domain for emails (SPF/DKIM; emails have never been
   sent for real), backups, then `--add-platform-admin` with a dedicated email.
 
+## Also uncommitted (2026-12-01): class year + subject lists, and class filters
+**Not committed** (the platform work above is already in `00c5b49`, so this section is the only pending change). 126 .NET tests (57 core + 69 API/db) and 18 web tests (`cd web; npm test`, vitest) pass. Migration `SubjectsAndYearLevels` is applied to the local DB.
+- **One year per class** (`class_series.year_level`: 0 = Kindergarten, 1 to 12) and **subjects from a per-centre list** (`subjects` table, owner page at `/{slug}/subjects`, "Add a subject" shortcut on the class form).
+  New centres get the default list the first time the owner opens it; a class can't be saved without a year; archived subjects stay on classes that have them; renaming a subject renames it everywhere.
+- **Migration backfill** (checked on a scratch copy of the real DB with awkward rows): free-text subjects folded in case-insensitively, Math/Mathematics become Maths, empty becomes "General"; year read from the
+  title ("Year 5 Maths" gives 5, "Yr 7", "Kindergarten"). A title with no year (e.g. "Years 5-6 ...", "Throwaway Delete Test") leaves the year empty: the owner sees a **Set year** badge and the class is never hidden by the year filter until fixed.
+- **Classes page filters** (shown once a centre has 6+ classes): search, year, subject, teacher (each dropdown lists only what the other filters leave, with counts), days (+ weekdays/weekends), time window (the whole class must fit inside, presets After school / Evening), seats left.
+  State lives in the URL. Parents get "Classes for Mia / Leo" chips that set the year from the child's year text (parsed by `web/src/lib/years.ts`; unreadable years just don't get a chip). Class list is now Monday first. Class form suggests the name ("Year 6 Maths") from year + subject.
+- Checked in a browser as owner and parent (desktop and phone width): subjects page, duplicate refused, inline add, auto name, filters from the URL and by clicking, parent chips. Throwaway classes/subjects were deleted afterwards.
+- **Not done:** curricula still have a free-text subject; students' year level is still free text (parsed only for the chips); filters run client-side over the full list (move server-side only if a centre reaches thousands of classes); subject/year changes aren't in the platform counts (nothing to add there).
+
 ## Not verified yet
 - **Venues UI in a browser**: the Venues page, the room picker on the class form and the room line on class cards were typechecked but not seen:
   the Claude window was not showing this session, so the browser pane could not render. The API behaviour was exercised end to end instead

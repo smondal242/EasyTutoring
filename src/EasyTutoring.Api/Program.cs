@@ -65,6 +65,7 @@ builder.Services.AddScoped<TeachingService>();
 builder.Services.AddScoped<CurriculumService>();
 builder.Services.AddScoped<ClassroomService>();
 builder.Services.AddScoped<VenueService>();
+builder.Services.AddScoped<SubjectService>();
 builder.Services.AddScoped<AssessmentService>();
 builder.Services.AddScoped<ReportService>();
 builder.Services.AddScoped<PlatformService>();

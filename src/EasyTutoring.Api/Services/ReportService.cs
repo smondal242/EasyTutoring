@@ -67,7 +67,8 @@ public sealed class ReportService(AppDbContext db, TenantContext tenant, TimePro
                               select new ProgressDto(n.Id, n.Flag.ToString(), n.Comment, n.SharedWithParents, n.CreatedAt, u != null ? u.Name : null))
             .Take(10).ToListAsync(ct);
 
-        return new Res<TermReportDto>(Outcome.Ok, new TermReportDto(centre, student.FirstName, student.YearLevel, series.Title, series.Subject,
+        var subject = await db.Subjects.AsNoTracking().Where(x => x.Id == series.SubjectId).Select(x => x.Name).FirstOrDefaultAsync(ct) ?? "";
+        return new Res<TermReportDto>(Outcome.Ok, new TermReportDto(centre, student.FirstName, student.YearLevel, series.Title, subject,
             teacher, series.StartDate, series.EndDate, sessions.Count(x => x.StartsAt <= now), sessions.Count, now,
             new ReportAttendanceDto(present, late, absent, ReportRules.AttendanceRate(present, late, absent)),
             new ReportHomeworkDto(done, hwLate, missing, ReportRules.HomeworkRate(done, hwLate, missing)),

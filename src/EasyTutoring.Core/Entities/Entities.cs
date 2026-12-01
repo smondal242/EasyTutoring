@@ -96,12 +96,23 @@ public class Room : TenantEntity
     public bool Archived { get; set; }
 }
 
+/// <summary>A subject the centre teaches (managed by the owner). Classes pick one from the list, so "Maths" is never also "Mathematics".</summary>
+public class Subject : TenantEntity
+{
+    public string Name { get; set; } = "";
+    public bool Archived { get; set; }
+}
+
 public enum ClassStatus { Active = 1, Archived = 2 }
 
 public class ClassSeries : TenantEntity
 {
     public string Title { get; set; } = "";
-    public string Subject { get; set; } = "";
+    /// <summary>What the class teaches, chosen from the centre's subject list.</summary>
+    public Guid SubjectId { get; set; }
+    /// <summary>The one year level the class teaches (0 = Kindergarten, 1 to 12). Required when saving; null only on classes
+    /// that existed before year levels did and whose title had no year in it (the owner sets it when next editing).</summary>
+    public int? YearLevel { get; set; }
     public string? Description { get; set; }
     public Guid TeacherId { get; set; }
     public int Capacity { get; set; }

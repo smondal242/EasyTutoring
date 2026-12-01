@@ -393,10 +393,9 @@ namespace EasyTutoring.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("status");
 
-                    b.Property<string>("Subject")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("subject");
+                    b.Property<Guid>("SubjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("subject_id");
 
                     b.Property<Guid>("TeacherId")
                         .HasColumnType("uuid")
@@ -411,6 +410,10 @@ namespace EasyTutoring.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("title");
 
+                    b.Property<int?>("YearLevel")
+                        .HasColumnType("integer")
+                        .HasColumnName("year_level");
+
                     b.HasKey("Id")
                         .HasName("pk_class_series");
 
@@ -420,13 +423,19 @@ namespace EasyTutoring.Data.Migrations
                     b.HasIndex("RoomId")
                         .HasDatabaseName("ix_class_series_room_id");
 
+                    b.HasIndex("SubjectId")
+                        .HasDatabaseName("ix_class_series_subject_id");
+
                     b.HasIndex("TeacherId")
                         .HasDatabaseName("ix_class_series_teacher_id");
 
                     b.HasIndex("TenantId", "Status")
                         .HasDatabaseName("ix_class_series_tenant_id_status");
 
-                    b.ToTable("class_series", (string)null);
+                    b.ToTable("class_series", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_class_series_year_level", "year_level IS NULL OR (year_level >= 0 AND year_level <= 12)");
+                        });
                 });
 
             modelBuilder.Entity("EasyTutoring.Core.Entities.ClassSession", b =>
@@ -1210,6 +1219,36 @@ namespace EasyTutoring.Data.Migrations
                     b.ToTable("student_guardians", (string)null);
                 });
 
+            modelBuilder.Entity("EasyTutoring.Core.Entities.Subject", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<bool>("Archived")
+                        .HasColumnType("boolean")
+                        .HasColumnName("archived");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("tenant_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_subjects");
+
+                    b.HasIndex("TenantId", "Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_subjects_tenant_id_name");
+
+                    b.ToTable("subjects", (string)null);
+                });
+
             modelBuilder.Entity("EasyTutoring.Core.Entities.Teacher", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1590,6 +1629,13 @@ namespace EasyTutoring.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_class_series_rooms_room_id");
 
+                    b.HasOne("EasyTutoring.Core.Entities.Subject", null)
+                        .WithMany()
+                        .HasForeignKey("SubjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_class_series_subjects_subject_id");
+
                     b.HasOne("EasyTutoring.Core.Entities.Teacher", null)
                         .WithMany()
                         .HasForeignKey("TeacherId")
@@ -1945,6 +1991,16 @@ namespace EasyTutoring.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_student_guardians_users_user_id");
+                });
+
+            modelBuilder.Entity("EasyTutoring.Core.Entities.Subject", b =>
+                {
+                    b.HasOne("EasyTutoring.Core.Entities.Tenant", null)
+                        .WithMany()
+                        .HasForeignKey("TenantId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_subjects_tenants_tenant_id");
                 });
 
             modelBuilder.Entity("EasyTutoring.Core.Entities.Teacher", b =>

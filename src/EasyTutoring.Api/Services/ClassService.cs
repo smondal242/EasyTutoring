@@ -10,7 +10,7 @@ namespace EasyTutoring.Api.Services;
 
 /// <summary>Validated input for creating or editing a class (times already parsed).</summary>
 public sealed record ClassInput(
-    string Title, string Subject, string? Description, Guid TeacherId, int Capacity, int PriceCents, string? PriceNote,
+    string Title, Guid SubjectId, int YearLevel, string? Description, Guid TeacherId, int Capacity, int PriceCents, string? PriceNote,
     DayOfWeek DayOfWeek, TimeOnly StartTime, int DurationMinutes, DateOnly StartDate, DateOnly EndDate, Guid? RoomId);
 
 /// <summary>
@@ -18,7 +18,8 @@ public sealed record ClassInput(
 /// Every change runs under the same series row lock as enrolments, so it cannot race with bookings.
 /// Families with a place, an offer or a waitlist spot are notified of changes that affect them.
 /// </summary>
-public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProvider clock, EnrolmentService enrolments, VenueService venues)
+public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProvider clock, EnrolmentService enrolments, VenueService venues,
+    SubjectService subjects)
 {
     private DateTimeOffset Now => clock.GetUtcNow();
     private static readonly CultureInfo Au = CultureInfo.GetCultureInfo("en-AU");
@@ -33,6 +34,7 @@ public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProv
         var newTeacher = await db.Teachers.FirstOrDefaultAsync(t => t.Id == input.TeacherId, ct);
         if (newTeacher is null) return new(Outcome.Invalid, Message: "Choose a teacher.");
 
+        if (await subjects.CheckClassSubjectAsync(input.SubjectId, series, ct) is { } subjectProblem) return subjectProblem;
         if (await venues.CheckClassRoomAsync(input.RoomId, input.DayOfWeek, input.StartTime, input.DurationMinutes,
                 input.StartDate, input.EndDate, series, ct) is { } roomProblem) return roomProblem;
 
@@ -54,6 +56,12 @@ public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProv
         var datesChanged = series.StartDate != input.StartDate || series.EndDate != input.EndDate;
 
         if (series.Title != input.Title) changes.Add($"New name: {input.Title}.");
+        if (series.YearLevel != input.YearLevel) changes.Add($"New year level: {YearRules.Label(input.YearLevel)}.");
+        if (series.SubjectId != input.SubjectId)
+        {
+            var names = await db.LoadSubjectNamesAsync(ct);
+            changes.Add($"New subject: {names.GetValueOrDefault(input.SubjectId, "")}.");
+        }
         if (scheduleChanged)
             changes.Add($"New time: {Slot(input.DayOfWeek, input.StartTime, input.DurationMinutes)} " +
                         $"(was {Slot(series.DayOfWeek, series.StartTime, series.DurationMinutes)}).");
@@ -71,7 +79,8 @@ public sealed class ClassService(AppDbContext db, TenantContext tenant, TimeProv
 
         var capacityGrew = input.Capacity > series.Capacity;
         series.Title = input.Title;
-        series.Subject = input.Subject;
+        series.SubjectId = input.SubjectId;
+        series.YearLevel = input.YearLevel;
         series.Description = input.Description;
         series.TeacherId = input.TeacherId;
         series.Capacity = input.Capacity;

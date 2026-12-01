@@ -21,11 +21,12 @@ public class FeeTests(DbFixture fx)
         owner.Users.Add(parent);
         owner.Memberships.Add(new Membership { TenantId = fx.TenantA, UserId = parent.Id, Role = Role.Parent });
 
+        var subjectId = await fx.SubjectIdAsync(fx.TenantA);
         ClassSeries Class(string title, int price)
         {
             var s = new ClassSeries
             {
-                TenantId = fx.TenantA, Title = title, Subject = "Test", TeacherId = teacher.Id, Capacity = 5, PriceCents = price,
+                TenantId = fx.TenantA, Title = title, SubjectId = subjectId, YearLevel = 5, TeacherId = teacher.Id, Capacity = 5, PriceCents = price,
                 PriceNote = "per term", DayOfWeek = DayOfWeek.Monday, StartTime = new TimeOnly(15, 0),
                 StartDate = new DateOnly(2027, 2, 1), EndDate = new DateOnly(2027, 4, 1)
             };

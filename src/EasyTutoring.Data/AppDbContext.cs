@@ -43,6 +43,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
     public DbSet<Announcement> Announcements => Set<Announcement>();
     public DbSet<Venue> Venues => Set<Venue>();
     public DbSet<Room> Rooms => Set<Room>();
+    public DbSet<Subject> Subjects => Set<Subject>();
     public DbSet<Assessment> Assessments => Set<Assessment>();
     public DbSet<AssessmentResult> AssessmentResults => Set<AssessmentResult>();
     public DbSet<Notification> Notifications => Set<Notification>();
@@ -55,7 +56,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         "enrolments", "waitlist_entries", "notifications", "domain_events", "payments",
         "homework", "attachments", "attachment_blobs", "curricula", "curriculum_topics", "topic_progress", "lesson_logs", "attendance",
         "homework_completions", "progress_notes", "announcements", "assessments", "assessment_results",
-        "venues", "rooms"
+        "venues", "rooms", "subjects"
     ];
 
     protected override void ConfigureConventions(ModelConfigurationBuilder b)
@@ -94,6 +95,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         b.Entity<Venue>().HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
         b.Entity<Room>().HasIndex(x => new { x.VenueId, x.Name }).IsUnique();
         b.Entity<Room>().HasIndex(x => x.TenantId);
+        b.Entity<Subject>().HasIndex(x => new { x.TenantId, x.Name }).IsUnique();
+        b.Entity<ClassSeries>().HasIndex(x => x.SubjectId);
+        b.Entity<ClassSeries>().ToTable(t => t.HasCheckConstraint("ck_class_series_year_level", "year_level IS NULL OR (year_level >= 0 AND year_level <= 12)"));
         b.Entity<Assessment>().HasIndex(x => new { x.TenantId, x.SeriesId, x.Date });
         b.Entity<AssessmentResult>().HasIndex(x => new { x.AssessmentId, x.StudentId }).IsUnique();
         b.Entity<AssessmentResult>().HasIndex(x => new { x.TenantId, x.StudentId });
@@ -126,6 +130,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         Fk<Room, Tenant>(x => x.TenantId);
         Fk<Room, Venue>(x => x.VenueId);
         Fk<ClassSeries, Room>(x => x.RoomId);
+        Fk<Subject, Tenant>(x => x.TenantId);
+        Fk<ClassSeries, Subject>(x => x.SubjectId);
         Fk<ClassSession, Tenant>(x => x.TenantId);
         Fk<ClassSession, ClassSeries>(x => x.SeriesId);
         Fk<Student, Tenant>(x => x.TenantId);
@@ -193,6 +199,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         TenantFilter<Teacher>(b);
         TenantFilter<Venue>(b);
         TenantFilter<Room>(b);
+        TenantFilter<Subject>(b);
         TenantFilter<ClassSeries>(b);
         TenantFilter<ClassSession>(b);
         TenantFilter<Student>(b);

@@ -151,6 +151,7 @@ public sealed class DbFixture : IAsyncLifetime
         services.AddScoped<CurriculumService>();
         services.AddScoped<ClassroomService>();
         services.AddScoped<VenueService>();
+        services.AddScoped<SubjectService>();
         services.AddScoped<AssessmentService>();
         services.AddScoped<ReportService>();
         services.AddLogging();
@@ -178,6 +179,18 @@ public sealed class DbFixture : IAsyncLifetime
         var ctx = scope.ServiceProvider.GetRequiredService<TenantContext>();
         ctx.TenantId = tenantId; ctx.UserId = userId; ctx.Role = role;
         return scope;
+    }
+
+    /// <summary>The id of a subject in a centre's list, created if missing (tests build classes straight in the database).</summary>
+    public async Task<Guid> SubjectIdAsync(Guid tenantId, string name = "Test")
+    {
+        await using var owner = OwnerDb();
+        var existing = await owner.Subjects.IgnoreQueryFilters().FirstOrDefaultAsync(s => s.TenantId == tenantId && s.Name == name);
+        if (existing is not null) return existing.Id;
+        var created = new Subject { TenantId = tenantId, Name = name };
+        owner.Subjects.Add(created);
+        await owner.SaveChangesAsync();
+        return created.Id;
     }
 
     /// <summary>Owner-role context for arranging/inspecting data across tenants.</summary>

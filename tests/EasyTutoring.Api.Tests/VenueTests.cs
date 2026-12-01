@@ -35,7 +35,7 @@ public class VenueTests(DbFixture fx)
         var teacher = await db.Teachers.IgnoreQueryFilters().Where(t => t.TenantId == fx.TenantA).FirstAsync();
         var s = new ClassSeries
         {
-            TenantId = fx.TenantA, Title = Unique("Venue class"), Subject = "Test", TeacherId = teacher.Id, Capacity = 6,
+            TenantId = fx.TenantA, Title = Unique("Venue class"), SubjectId = await fx.SubjectIdAsync(fx.TenantA), YearLevel = 5, TeacherId = teacher.Id, Capacity = 6,
             DayOfWeek = day, StartTime = new TimeOnly(hour, 0), DurationMinutes = minutes, RoomId = roomId, Status = status,
             StartDate = new DateOnly(2027, 2, 1), EndDate = new DateOnly(2027, 4, 30)
         };
@@ -44,7 +44,7 @@ public class VenueTests(DbFixture fx)
         return s;
     }
 
-    private static ClassInput Input(ClassSeries s) => new(s.Title, s.Subject, s.Description, s.TeacherId, s.Capacity, s.PriceCents,
+    private static ClassInput Input(ClassSeries s) => new(s.Title, s.SubjectId, s.YearLevel ?? 5, s.Description, s.TeacherId, s.Capacity, s.PriceCents,
         s.PriceNote, s.DayOfWeek, s.StartTime, s.DurationMinutes, s.StartDate, s.EndDate, s.RoomId);
 
     [SkippableFact]

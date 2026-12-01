@@ -21,7 +21,7 @@ public class EnrolmentTests(DbFixture fx)
 
         var series = new ClassSeries
         {
-            TenantId = fx.TenantA, Title = $"Test class {Guid.NewGuid():N}"[..20], Subject = "Test", TeacherId = teacher.Id,
+            TenantId = fx.TenantA, Title = $"Test class {Guid.NewGuid():N}"[..20], SubjectId = await fx.SubjectIdAsync(fx.TenantA), YearLevel = 5, TeacherId = teacher.Id,
             Capacity = capacity, DayOfWeek = DayOfWeek.Monday, StartTime = new TimeOnly(15, 0),
             StartDate = new DateOnly(2027, 2, 1), EndDate = new DateOnly(2027, 4, 1)
         };

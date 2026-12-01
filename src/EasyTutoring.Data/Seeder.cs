@@ -143,11 +143,15 @@ public static class Seeder
         db.Venues.Add(venue);
         db.Rooms.AddRange(room1, new Room { TenantId = tenant.Id, VenueId = venue.Id, Name = "Room 2", Capacity = 12 });
 
-        ClassSeries Series(string title, string subject, Teacher teacher, DayOfWeek day, int hour, int capacity, int priceCents)
+        // Every centre starts with the default subject list; the owner manages it from the Subjects page.
+        var subjects = SubjectRules.Defaults.ToDictionary(n => n, n => new Subject { TenantId = tenant.Id, Name = n });
+        db.Subjects.AddRange(subjects.Values);
+
+        ClassSeries Series(string title, string subject, int year, Teacher teacher, DayOfWeek day, int hour, int capacity, int priceCents)
         {
             var s = new ClassSeries
             {
-                TenantId = tenant.Id, Title = title, Subject = subject, TeacherId = teacher.Id,
+                TenantId = tenant.Id, Title = title, SubjectId = subjects[subject].Id, YearLevel = year, TeacherId = teacher.Id,
                 Capacity = capacity, PriceCents = priceCents, PriceNote = "per term (GST incl.)",
                 DayOfWeek = day, StartTime = new TimeOnly(hour, 0), DurationMinutes = 60,
                 StartDate = termStart, EndDate = termEnd, RoomId = room1.Id
@@ -159,9 +163,9 @@ public static class Seeder
             return s;
         }
 
-        var maths5 = Series("Year 5 Maths", "Maths", t1, DayOfWeek.Tuesday, 16, 2, 42000);   // tiny capacity: easy to fill & test waitlist
-        Series("Year 8 Maths", "Maths", t1, DayOfWeek.Thursday, 17, 8, 48000);
-        Series("Year 5 English", "English", t2, DayOfWeek.Wednesday, 16, 8, 42000);
+        var maths5 = Series("Year 5 Maths", "Maths", 5, t1, DayOfWeek.Tuesday, 16, 2, 42000);   // tiny capacity: easy to fill & test waitlist
+        Series("Year 8 Maths", "Maths", 8, t1, DayOfWeek.Thursday, 17, 8, 48000);
+        Series("Year 5 English", "English", 5, t2, DayOfWeek.Wednesday, 16, 8, 42000);
 
         db.Enrolments.Add(new Enrolment { TenantId = tenant.Id, StudentId = mia.Id, SeriesId = maths5.Id });
         db.Enrolments.Add(new Enrolment { TenantId = tenant.Id, StudentId = zoe.Id, SeriesId = maths5.Id });
