@@ -17,6 +17,7 @@ public static class Seeder
         if (await db.Tenants.AnyAsync(ct))
         {
             await EnsureTeachingDemoAsync(db, ct);   // upgrades databases seeded before teacher logins existed
+            await EnsurePlatformAdminAsync(db, ct);
             return;
         }
 
@@ -28,6 +29,18 @@ public static class Seeder
         await SeedTenantAsync(db, "bright-minds", "Bright Minds Academy (Strathfield)", "brightminds", termStart, termEnd, ct);
         await db.SaveChangesAsync(ct);
         await EnsureTeachingDemoAsync(db, ct);
+        await EnsurePlatformAdminAsync(db, ct);
+    }
+
+    /// <summary>Demo platform operator (platform@easytutoring.test). Real ones are added with the Migrator's --add-platform-admin.</summary>
+    public static async Task EnsurePlatformAdminAsync(AppDbContext db, CancellationToken ct = default)
+    {
+        const string email = "platform@easytutoring.test";
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == email, ct);
+        if (user is null) { user = new AppUser { Email = email, Name = "Platform Admin" }; db.Users.Add(user); }
+        if (!await db.PlatformAdmins.AnyAsync(a => a.UserId == user.Id, ct))
+            db.PlatformAdmins.Add(new PlatformAdmin { UserId = user.Id });
+        await db.SaveChangesAsync(ct);
     }
 
     /// <summary>

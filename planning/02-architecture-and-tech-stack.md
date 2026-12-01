@@ -60,7 +60,7 @@ EasyTutoring/
 | DB per tenant | Strongest isolation | Expensive and heavy |
 
 Implementation:
-- Tenant resolved per request (path `/c/{slug}` locally, subdomain in cloud) and stored in a scoped `ITenantContext`.
+- Tenant resolved per request (path `/{slug}` locally, subdomain in cloud) and stored in a scoped `ITenantContext`.
 - EF **global query filters** add `tenant_id` automatically.
 - A DB connection/command **interceptor** runs `SET LOCAL app.tenant_id = ...`; **RLS policies** on every tenant table use `current_setting('app.tenant_id')`. The API's DB role must **not** be a superuser or table owner (otherwise RLS is bypassed).
 - Testcontainers test: create two tenants, assert queries and direct SQL as tenant A never return tenant B rows.

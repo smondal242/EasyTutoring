@@ -16,6 +16,9 @@ public record DeleteClassDto(string? Note);
 public record RecordPaymentDto(int? AmountCents, string? Note);
 public record StudentRefDto(Guid StudentId);
 public record InviteParentDto(string Email, string Name, string StudentFirstName, string? YearLevel);
+/// <summary>Platform admin: Slug may be blank, then it is derived from the name.</summary>
+public record CreateCentreDto(string Name, string? Slug, string OwnerName, string OwnerEmail);
+public record AddOwnerDto(string Name, string Email);
 
 public record MyClassStatus(Guid StudentId, string State, Guid? EnrolmentId, Guid? WaitlistId, DateTimeOffset? OfferExpiresAt);
 

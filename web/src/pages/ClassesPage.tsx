@@ -11,10 +11,10 @@ export default function ClassesPage() {
   const slug = useSlug()
   const me = useMe()
   const isOwner = me.data?.tenants.find(t => t.slug === slug)?.role === 'Owner'
-  const classes = useQuery({ queryKey: tq(slug, 'classes'), queryFn: () => api<ClassItem[]>(`/c/${slug}/classes`) })
+  const classes = useQuery({ queryKey: tq(slug, 'classes'), queryFn: () => api<ClassItem[]>(`/centre/${slug}/classes`) })
   const students = useQuery({
     queryKey: tq(slug, 'students'), enabled: !isOwner,
-    queryFn: () => api<Student[]>(`/c/${slug}/students`),
+    queryFn: () => api<Student[]>(`/centre/${slug}/students`),
   })
 
   if (classes.isLoading) return <Loading />

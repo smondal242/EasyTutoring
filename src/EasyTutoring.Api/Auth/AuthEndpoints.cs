@@ -81,7 +81,9 @@ public static class AuthEndpoints
 
             var identity = new ClaimsIdentity(
                 [new Claim(ClaimTypes.NameIdentifier, user.Id.ToString()), new Claim(ClaimTypes.Name, user.Name),
-                 new Claim(ClaimTypes.Email, user.Email)],
+                 new Claim(ClaimTypes.Email, user.Email),
+                 // When this person actually proved access to their mailbox; the platform area requires it to be recent.
+                 new Claim(Platform.PlatformAdminFilter.AuthTimeClaim, now.ToUnixTimeSeconds().ToString())],
                 CookieAuthenticationDefaults.AuthenticationScheme);
             await http.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme, new ClaimsPrincipal(identity),
                 new AuthenticationProperties { IsPersistent = true });
@@ -103,7 +105,8 @@ public static class AuthEndpoints
                                  join t in db.Tenants.AsNoTracking() on m.TenantId equals t.Id
                                  where m.UserId == id
                                  select new { t.Slug, t.Name, Role = m.Role.ToString() }).ToListAsync();
-            return Results.Ok(new { user.Id, user.Name, user.Email, tenants });
+            var isPlatformAdmin = await db.PlatformAdmins.AsNoTracking().AnyAsync(a => a.UserId == id);
+            return Results.Ok(new { user.Id, user.Name, user.Email, tenants, isPlatformAdmin });
         }).RequireAuthorization();
     }
 }

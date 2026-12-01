@@ -18,7 +18,7 @@ type TopicMark = 'Covered' | 'Partial' | null
 export default function WrapUp() {
   const slug = useSlug()
   const { sessionId } = useParams() as { id: string; sessionId: string }
-  const q = useQuery({ queryKey: tq(slug, 'teach', 'wrap', sessionId), queryFn: () => api<WrapUpData>(`/c/${slug}/teach/sessions/${sessionId}/wrap-up`) })
+  const q = useQuery({ queryKey: tq(slug, 'teach', 'wrap', sessionId), queryFn: () => api<WrapUpData>(`/centre/${slug}/teach/sessions/${sessionId}/wrap-up`) })
   if (q.isLoading) return <Loading />
   if (q.error) return <ErrorBox error={q.error} />
   return <Form d={q.data!} slug={slug} key={q.data!.sessionId} />
@@ -51,7 +51,7 @@ function Form({ d, slug }: { d: WrapUpData; slug: string }) {
   async function save() {
     setBusy(true); setError(null)
     try {
-      const r = await api<{ homeworkId: string | null; message: string }>(`/c/${slug}/teach/sessions/${d.sessionId}/wrap-up`, {
+      const r = await api<{ homeworkId: string | null; message: string }>(`/centre/${slug}/teach/sessions/${d.sessionId}/wrap-up`, {
         method: 'POST',
         body: {
           attendance: Object.entries(att).map(([studentId, status]) => ({ studentId, status })),
@@ -61,7 +61,7 @@ function Form({ d, slug }: { d: WrapUpData; slug: string }) {
           homework: hw.title.trim() ? { title: hw.title, instructions: hw.instructions || null, dueDate: hw.dueDate || null } : null,
         },
       })
-      if (r.homeworkId) for (const f of files) await upload(`/c/${slug}/teach/homework/${r.homeworkId}/attachments`, f)
+      if (r.homeworkId) for (const f of files) await upload(`/centre/${slug}/teach/homework/${r.homeworkId}/attachments`, f)
       toast(r.message)
       qc.invalidateQueries({ queryKey: ['t', slug] })
       nav(`${base(slug)}/teach/${d.seriesId}?tab=lessons`)

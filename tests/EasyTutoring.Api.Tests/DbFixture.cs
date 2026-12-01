@@ -1,4 +1,6 @@
+using EasyTutoring.Api.Auth;
 using EasyTutoring.Api.Services;
+using Microsoft.Extensions.Configuration;
 using EasyTutoring.Core.Entities;
 using EasyTutoring.Core.Tenancy;
 using EasyTutoring.Data;
@@ -13,6 +15,12 @@ public sealed class FakeClock : TimeProvider
 {
     public DateTimeOffset Now { get; set; } = DateTimeOffset.UtcNow;
     public override DateTimeOffset GetUtcNow() => Now;
+}
+
+/// <summary>Swallows sign-in emails so tests never try to reach a mail server.</summary>
+public sealed class NullEmailSender : IEmailSender
+{
+    public Task SendAsync(string to, string subject, string textBody, CancellationToken ct = default) => Task.CompletedTask;
 }
 
 /// <summary>
@@ -145,7 +153,19 @@ public sealed class DbFixture : IAsyncLifetime
         services.AddScoped<VenueService>();
         services.AddScoped<AssessmentService>();
         services.AddScoped<ReportService>();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        services.AddSingleton<IEmailSender, NullEmailSender>();
+        services.AddScoped<MagicLinkService>();
+        services.AddScoped<PlatformService>();
         return services.BuildServiceProvider();
+    }
+
+    /// <summary>A DI scope with no tenant at all (what the platform area runs as): RLS then shows tenant tables as empty.</summary>
+    public AsyncServiceScope NoTenantScope()
+    {
+        _app ??= BuildApp();
+        return _app.CreateAsyncScope();
     }
 
     private ServiceProvider? _app;

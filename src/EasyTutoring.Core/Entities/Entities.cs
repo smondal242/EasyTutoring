@@ -45,6 +45,29 @@ public class LoginToken
     public DateTimeOffset? UsedAt { get; set; }
 }
 
+/// <summary>
+/// A platform operator: someone who runs EasyTutoring itself (not a centre owner). Deliberately NOT a Membership role:
+/// they hold no membership in any centre, so every /api/centre/{slug} call is a 404 for them. They see centres only
+/// through the counts-only platform_centre_stats() function.
+/// </summary>
+public class PlatformAdmin
+{
+    public Guid UserId { get; set; }
+    public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
+}
+
+/// <summary>What a platform admin did, and to which centre. Global table: the column is CentreId, not TenantId, so it
+/// is not treated as tenant data (and holds only centre-level facts such as a slug or an owner's email).</summary>
+public class PlatformAuditEntry
+{
+    public Guid Id { get; set; } = Guid.NewGuid();
+    public Guid ActorUserId { get; set; }
+    public string Action { get; set; } = "";
+    public Guid? CentreId { get; set; }
+    public string? Detail { get; set; }
+    public DateTimeOffset At { get; set; } = DateTimeOffset.UtcNow;
+}
+
 // ---- Tenant-owned tables ----
 public class Teacher : TenantEntity
 {

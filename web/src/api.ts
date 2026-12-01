@@ -32,7 +32,16 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
 }
 
 export type Role = 'Owner' | 'Teacher' | 'Parent'
-export interface Me { id: string; name: string; email: string; tenants: { slug: string; name: string; role: Role }[] }
+export interface Me { id: string; name: string; email: string; tenants: { slug: string; name: string; role: Role }[]; isPlatformAdmin: boolean }
+
+// ---------- Platform (the people who run EasyTutoring; counts only, never student/teacher details) ----------
+export interface PlatformCentre {
+  id: string; name: string; slug: string; createdAt: string
+  owners: { userId: string; name: string; email: string }[]
+  teachers: number; students: number; families: number; activeClasses: number; lastActivity: string | null
+}
+export interface PlatformAuditItem { id: string; at: string; actor: string; action: string; centreName: string | null; centreSlug: string | null; detail: string | null }
+export interface PlatformResult { id: string | null; message: string; devLink?: string | null }
 
 export interface MyClassStatus {
   studentId: string
@@ -88,7 +97,7 @@ export async function upload<T = unknown>(path: string, file: File): Promise<T> 
   }
   return res.json() as Promise<T>
 }
-export const fileUrl = (slug: string, id: string, download = false) => `/api/c/${slug}/attachments/${id}${download ? '?download=true' : ''}`
+export const fileUrl = (slug: string, id: string, download = false) => `/api/centre/${slug}/attachments/${id}${download ? '?download=true' : ''}`
 export const fileSize = (bytes: number) => bytes < 1024 * 1024 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 /** "Mon 3 Mar" for a yyyy-mm-dd calendar date. */
 export const fmtDate = (d: string) =>

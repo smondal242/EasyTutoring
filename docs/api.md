@@ -5,7 +5,7 @@ Base URL (dev): `http://localhost:5173/api` (proxied) or `http://localhost:5080/
 ## Conventions
 - **Auth:** cookie `easytutoring.auth` (HttpOnly, SameSite=Lax) set by the sign-in link. Unauthenticated calls get **401**.
 - **CSRF:** every non-GET `/api` call must send `X-Requested-With: easytutoring-web`, otherwise **400** `csrf`. The web client does this automatically.
-- **Tenancy:** everything under `/api/c/{slug}/…` requires membership in that centre. Unknown centre and non-member both return **404**.
+- **Tenancy:** everything under `/api/centre/{slug}/…` requires membership in that centre. Unknown centre and non-member both return **404**.
 - **Roles:** some endpoints are **Owner** only (marked below); a parent calling them gets **403** `forbidden`.
 - **Errors:** `{ "code": "...", "message": "..." }`. Codes: `invalid` (400), `forbidden` (403), `not_found` (404), `class_full` / `conflict` / `seats_available` (409), `offer_expired` (410).
 - **Rate limit:** `/api/auth/*` is limited to 10 requests/minute/IP (**429**).
@@ -17,10 +17,25 @@ Base URL (dev): `http://localhost:5173/api` (proxied) or `http://localhost:5080/
 | `POST /api/auth/request-link` | `{ "email": "…" }` | `{ ok: true, devLink }` always (no account enumeration). `devLink` only in Development |
 | `GET /api/auth/verify?token=…` | | Single-use, 20 minutes. Sets cookie, redirects to `/`; invalid/expired redirects to `/login?error=expired` |
 | `POST /api/auth/logout` | | 200 |
-| `GET /api/me` | | `{ id, name, email, tenants: [{ slug, name, role }] }` |
+| `GET /api/me` | | `{ id, name, email, tenants: [{ slug, name, role }], isPlatformAdmin }` |
 | `GET /health` | | `{ status: "ok" }` or 503 if the database is unreachable (no auth) |
 
-## Centre endpoints (`/api/c/{slug}`)
+## Platform endpoints (`/api/platform`)
+For whoever runs EasyTutoring, not for centres. Caller must be in `platform_admins` (otherwise **403**) and must have signed in within the last 8 hours
+(otherwise **401** `reauth`). Limited to 30 requests/minute. Platform admins hold no centre membership, so `/api/centre/{slug}/…` is a 404 for them.
+Nothing here returns a student, teacher or parent: only counts, plus each centre's owner name and email.
+
+| Method & path | Body | Result |
+|---|---|---|
+| `GET /centres` | | Per centre: `id, name, slug, createdAt, owners[{userId,name,email}], teachers, students, families, activeClasses, lastActivity` (counts come from the `platform_centre_stats()` database function) |
+| `POST /centres` | `{ name, slug?, ownerName, ownerEmail }` | 201 `{ id, message, devLink }`. Blank slug is derived from the name. 400 for a bad name/slug/email (slug rules: `Core/Rules/SlugRules.cs`), 409 if the slug is taken. Reuses the login if the email already exists. Emails the owner a sign-in link |
+| `POST /centres/{id}/owners` | `{ name, email }` | Adds another owner. 409 if already an owner, or the email belongs to a teacher/parent there |
+| `POST /centres/{id}/resend-owner-link` | | Sends a fresh sign-in link to every owner (409 if none) |
+| `GET /audit?limit=` | | Recent platform actions: who, what, which centre |
+
+`devLink` is only present in Development.
+
+## Centre endpoints (`/api/centre/{slug}`)
 | Method & path | Who | Body / query | Notes |
 |---|---|---|---|
 | `GET /classes` | all | | Classes with seats left, waitlist count and `mine` (per-child state for the signed-in parent) |
@@ -74,7 +89,7 @@ curl -s -c jar -X POST localhost:5080/api/auth/request-link -H 'Content-Type: ap
      -H 'X-Requested-With: easytutoring-web' -d '{"email":"owner@sunrise.test"}'
 # open the returned devLink with curl -L -c jar -b jar "<devLink>" -o /dev/null
 curl -s -b jar localhost:5080/api/me
-curl -s -b jar localhost:5080/api/c/sunrise-tutoring/classes
+curl -s -b jar localhost:5080/api/centre/sunrise-tutoring/classes
 ```
 
 ## Adding an endpoint

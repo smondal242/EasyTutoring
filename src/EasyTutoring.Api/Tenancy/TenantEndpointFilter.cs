@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 namespace EasyTutoring.Api.Tenancy;
 
 /// <summary>
-/// For every /api/c/{slug}/... call: resolve the tenant from the URL, require the signed-in user to hold a
+/// For every /api/centre/{slug}/... call: resolve the tenant from the URL, require the signed-in user to hold a
 /// membership there, then populate <see cref="TenantContext"/> (which drives EF filters and Postgres RLS).
 /// Unknown tenant and "not a member" both return 404 so tenants cannot be probed.
 /// </summary>

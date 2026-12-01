@@ -7,7 +7,7 @@ import { Badge, Button, Card, Empty, ErrorBox, Loading, PageTitle } from '../../
 import { TopicProgressBar } from '../../teaching'
 
 export const useOverview = (slug: string) =>
-  useQuery({ queryKey: tq(slug, 'teach', 'overview'), queryFn: () => api<TeachOverview>(`/c/${slug}/teach/overview`) })
+  useQuery({ queryKey: tq(slug, 'teach', 'overview'), queryFn: () => api<TeachOverview>(`/centre/${slug}/teach/overview`) })
 
 /** Teacher "Today": lessons waiting for a wrap-up, then the next 7 days. */
 export default function TeachHome() {

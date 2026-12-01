@@ -49,7 +49,7 @@ Browser (React PWA) ──same origin──▶ ASP.NET Core API ──▶ Postgr
 | Compose now, Kubernetes later | One VM or Container Apps is enough for years; images already run on K8s |
 
 ## Extension points
-- **AI:** add pgvector in a migration, a service that reads `domain_events`/notes, and endpoints under `/api/c/{slug}/ai/...`. Keep tenant-scoped access.
+- **AI:** add pgvector in a migration, a service that reads `domain_events`/notes, and endpoints under `/api/centre/{slug}/ai/...`. Keep tenant-scoped access.
 - **Payments:** add a `payments` module (Stripe) beside enrolment; fees are already stored in cents.
 - **SMS/push:** implement another notifier next to `IEmailSender`.
 - **Background work:** move timers into a worker project or scheduled job if load grows.

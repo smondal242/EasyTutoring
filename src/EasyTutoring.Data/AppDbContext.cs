@@ -19,6 +19,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<Membership> Memberships => Set<Membership>();
     public DbSet<LoginToken> LoginTokens => Set<LoginToken>();
+    public DbSet<PlatformAdmin> PlatformAdmins => Set<PlatformAdmin>();
+    public DbSet<PlatformAuditEntry> PlatformAudit => Set<PlatformAuditEntry>();
 
     public DbSet<Teacher> Teachers => Set<Teacher>();
     public DbSet<ClassSeries> ClassSeries => Set<ClassSeries>();
@@ -67,6 +69,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         b.Entity<AppUser>().HasIndex(x => x.Email).IsUnique();
         b.Entity<Membership>().HasIndex(x => new { x.TenantId, x.UserId }).IsUnique();
         b.Entity<LoginToken>().HasIndex(x => x.TokenHash).IsUnique();
+        b.Entity<PlatformAdmin>().HasKey(x => x.UserId);
+        b.Entity<PlatformAuditEntry>().ToTable("platform_audit").HasIndex(x => x.At);
 
         b.Entity<ClassSeries>().HasIndex(x => new { x.TenantId, x.Status });
         b.Entity<ClassSession>().HasIndex(x => new { x.TenantId, x.StartsAt });
@@ -113,6 +117,8 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TenantContext 
         Fk<Membership, Tenant>(x => x.TenantId);
         Fk<Membership, AppUser>(x => x.UserId);
         Fk<LoginToken, AppUser>(x => x.UserId);
+        Fk<PlatformAdmin, AppUser>(x => x.UserId);
+        Fk<PlatformAuditEntry, AppUser>(x => x.ActorUserId);
         Fk<Teacher, Tenant>(x => x.TenantId);
         Fk<ClassSeries, Tenant>(x => x.TenantId);
         Fk<ClassSeries, Teacher>(x => x.TeacherId);

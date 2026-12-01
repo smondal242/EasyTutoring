@@ -24,7 +24,7 @@ npm run build     # type-check + production build into web/dist (the API image s
 ## Structure
 | File | Role |
 |---|---|
-| `src/main.tsx`, `src/App.tsx` | Providers and routes (`/login`, landing, `/c/:slug/...`) |
+| `src/main.tsx`, `src/App.tsx` | Providers and routes (`/login`, landing, `/:slug/...`) |
 | `src/api.ts` | Typed fetch client (adds the CSRF header), API types, formatters (`money`, `fmtRange`, `to12h`, Sydney-time helpers) |
 | `src/hooks.ts`, `src/actions.ts` | `useMe`, `useSlug`, query keys; `useAction` = mutation + toast + cache refresh |
 | `src/ui.tsx` | Button (variants), Card, Badge, Avatar, CapacityBar, StatTile, Empty, Skeleton, confirm dialog (`useConfirm`), toasts |

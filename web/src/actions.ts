@@ -8,7 +8,7 @@ export function useAction(slug: string) {
   const toast = useToast()
   return useMutation({
     mutationFn: ({ path, body }: { path: string; body?: unknown; success: string }) =>
-      api(`/c/${slug}${path}`, { method: 'POST', body: body ?? {} }),
+      api(`/centre/${slug}${path}`, { method: 'POST', body: body ?? {} }),
     onSuccess: (_d, v) => {
       toast(v.success)
       qc.invalidateQueries({ queryKey: ['t', slug] })

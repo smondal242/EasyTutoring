@@ -17,7 +17,7 @@ export default function TenantLayout() {
     queryKey: tq(slug, 'notifications'),
     enabled: !!tenant,
     refetchInterval: 30_000,
-    queryFn: () => api<{ unread: number; items: NotificationItem[] }>(`/c/${slug}/notifications`),
+    queryFn: () => api<{ unread: number; items: NotificationItem[] }>(`/centre/${slug}/notifications`),
   })
 
   if (me.isLoading) return <div className="mx-auto max-w-3xl p-6"><Loading /></div>

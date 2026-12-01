@@ -20,7 +20,7 @@ const tabs: { key: Tab; label: string; icon: typeof Users }[] = [
 ]
 
 export const useTeachClass = (slug: string, id: string) =>
-  useQuery({ queryKey: tq(slug, 'teach', 'class', id), queryFn: () => api<TeachClassDetail>(`/c/${slug}/teach/classes/${id}`) })
+  useQuery({ queryKey: tq(slug, 'teach', 'class', id), queryFn: () => api<TeachClassDetail>(`/centre/${slug}/teach/classes/${id}`) })
 
 export default function TeachClass() {
   const slug = useSlug()
@@ -127,7 +127,7 @@ function CheckIn({ s, slug, seriesId, onDone }: { s: RosterStudent; slug: string
   const [comment, setComment] = useState('')
   const [share, setShare] = useState(false)
   const save = useMutation({
-    mutationFn: () => api<{ message: string }>(`/c/${slug}/teach/classes/${seriesId}/students/${s.studentId}/progress`,
+    mutationFn: () => api<{ message: string }>(`/centre/${slug}/teach/classes/${seriesId}/students/${s.studentId}/progress`,
       { method: 'POST', body: { flag, comment: comment || null, shareWithParents: share } }),
     onSuccess: r => { toast(r.message); qc.invalidateQueries({ queryKey: ['t', slug] }); onDone() },
     onError: e => toast(e instanceof Error ? e.message : 'Could not save', 'error'),
@@ -172,7 +172,7 @@ function HomeworkTab({ d, slug }: { d: TeachClassDetail; slug: string }) {
   const toast = useToast()
   const refresh = () => qc.invalidateQueries({ queryKey: ['t', slug] })
   const remove = useMutation({
-    mutationFn: (id: string) => api<{ message: string }>(`/c/${slug}/teach/homework/${id}/delete`, { method: 'POST', body: {} }),
+    mutationFn: (id: string) => api<{ message: string }>(`/centre/${slug}/teach/homework/${id}/delete`, { method: 'POST', body: {} }),
     onSuccess: r => { toast(r.message); refresh() },
     onError: e => toast(e instanceof Error ? e.message : 'Could not delete', 'error'),
   })
@@ -215,7 +215,7 @@ export function HomeworkForm({ slug, seriesId, existing, families, onDone }: {
   const [error, setError] = useState<unknown>(null)
 
   const removeFile = useMutation({
-    mutationFn: (id: string) => api(`/c/${slug}/teach/attachments/${id}/delete`, { method: 'POST', body: {} }),
+    mutationFn: (id: string) => api(`/centre/${slug}/teach/attachments/${id}/delete`, { method: 'POST', body: {} }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['t', slug] }),
   })
 
@@ -225,9 +225,9 @@ export function HomeworkForm({ slug, seriesId, existing, families, onDone }: {
     try {
       const body = { title: f.title, instructions: f.instructions || null, dueDate: f.dueDate || null }
       const id = existing
-        ? (await api(`/c/${slug}/teach/homework/${existing.id}`, { method: 'PUT', body }), existing.id)
-        : (await api<string>(`/c/${slug}/teach/classes/${seriesId}/homework`, { method: 'POST', body }))
-      for (const file of files) await upload(`/c/${slug}/teach/homework/${id}/attachments`, file)
+        ? (await api(`/centre/${slug}/teach/homework/${existing.id}`, { method: 'PUT', body }), existing.id)
+        : (await api<string>(`/centre/${slug}/teach/classes/${seriesId}/homework`, { method: 'POST', body }))
+      for (const file of files) await upload(`/centre/${slug}/teach/homework/${id}/attachments`, file)
       toast(existing ? 'Homework updated.' : `Homework posted${families ? ` to ${families} famil${families === 1 ? 'y' : 'ies'}` : ''}.`)
       qc.invalidateQueries({ queryKey: ['t', slug] })
       onDone()
@@ -296,7 +296,7 @@ function CompletionGrid({ d, slug }: { d: TeachClassDetail; slug: string }) {
     const next = order[(order.indexOf(status(hwId, studentId)) + 1) % order.length]
     setPending(p => ({ ...p, [`${hwId}:${studentId}`]: next }))
     try {
-      await api(`/c/${slug}/teach/homework/${hwId}/completion`, { method: 'POST', body: { marks: [{ studentId, status: next }] } })
+      await api(`/centre/${slug}/teach/homework/${hwId}/completion`, { method: 'POST', body: { marks: [{ studentId, status: next }] } })
       qc.invalidateQueries({ queryKey: ['t', slug] })
     } catch (e) {
       setPending(p => { const c = { ...p }; delete c[`${hwId}:${studentId}`]; return c })
@@ -355,7 +355,7 @@ function CurriculumTab({ d, slug }: { d: TeachClassDetail; slug: string }) {
   const toast = useToast()
   const [choice, setChoice] = useState('')
   const assign = useMutation({
-    mutationFn: (curriculumId: string | null) => api<{ message: string }>(`/c/${slug}/teach/classes/${d.class.id}/curriculum`, { method: 'POST', body: { curriculumId } }),
+    mutationFn: (curriculumId: string | null) => api<{ message: string }>(`/centre/${slug}/teach/classes/${d.class.id}/curriculum`, { method: 'POST', body: { curriculumId } }),
     onSuccess: r => { toast(r.message); qc.invalidateQueries({ queryKey: ['t', slug] }) },
     onError: e => toast(e instanceof Error ? e.message : 'Could not change the curriculum', 'error'),
   })
@@ -455,12 +455,12 @@ function Messages({ d, slug }: { d: TeachClassDetail; slug: string }) {
   const [body, setBody] = useState('')
   const hasFamilies = d.roster.some(r => r.parentFirstNames)
   const send = useMutation({
-    mutationFn: () => api<{ message: string }>(`/c/${slug}/teach/classes/${d.class.id}/announcements`, { method: 'POST', body: { body } }),
+    mutationFn: () => api<{ message: string }>(`/centre/${slug}/teach/classes/${d.class.id}/announcements`, { method: 'POST', body: { body } }),
     onSuccess: r => { toast(r.message); setBody(''); qc.invalidateQueries({ queryKey: ['t', slug] }) },
     onError: e => toast(e instanceof Error ? e.message : 'Could not send', 'error'),
   })
   const remove = useMutation({
-    mutationFn: (id: string) => api<{ message: string }>(`/c/${slug}/teach/announcements/${id}/delete`, { method: 'POST', body: {} }),
+    mutationFn: (id: string) => api<{ message: string }>(`/centre/${slug}/teach/announcements/${id}/delete`, { method: 'POST', body: {} }),
     onSuccess: r => { toast(r.message); qc.invalidateQueries({ queryKey: ['t', slug] }) },
   })
   const list = d.announcements ?? []

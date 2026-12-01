@@ -7,7 +7,7 @@ import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageTitle, inputC
 import { cn } from '../lib/utils'
 
 export const useVenues = (slug: string) =>
-  useQuery({ queryKey: tq(slug, 'venues'), queryFn: () => api<Venue[]>(`/c/${slug}/venues`) })
+  useQuery({ queryKey: tq(slug, 'venues'), queryFn: () => api<Venue[]>(`/centre/${slug}/venues`) })
 
 /** Owner only: where the centre teaches. Classes pick a room from here, so locations read the same everywhere. */
 export default function Venues() {
@@ -48,8 +48,8 @@ function VenueForm({ slug, existing, onDone }: { slug: string; existing?: Venue;
     mutationFn: () => {
       const body = { name, address: address || null, archived: existing?.archived ?? false }
       return existing
-        ? api<{ message: string }>(`/c/${slug}/venues/${existing.id}`, { method: 'PUT', body })
-        : api<{ message: string }>(`/c/${slug}/venues`, { method: 'POST', body })
+        ? api<{ message: string }>(`/centre/${slug}/venues/${existing.id}`, { method: 'PUT', body })
+        : api<{ message: string }>(`/centre/${slug}/venues`, { method: 'POST', body })
     },
     onSuccess: r => { toast(r?.message ?? 'Saved.'); refresh(); onDone() },
   })
@@ -80,12 +80,12 @@ function VenueCard({ v, slug }: { v: Venue; slug: string }) {
   const inUse = v.rooms.some(r => r.usedBy.length > 0)
 
   const setArchived = useMutation({
-    mutationFn: (archived: boolean) => api<{ message: string }>(`/c/${slug}/venues/${v.id}`, { method: 'PUT', body: { name: v.name, address: v.address, archived } }),
+    mutationFn: (archived: boolean) => api<{ message: string }>(`/centre/${slug}/venues/${v.id}`, { method: 'PUT', body: { name: v.name, address: v.address, archived } }),
     onSuccess: (_, archived) => { toast(archived ? 'Venue archived. Existing classes keep it.' : 'Venue restored.'); refresh() },
     onError: e => toast(e instanceof Error ? e.message : 'Could not change the venue', 'error'),
   })
   const remove = useMutation({
-    mutationFn: () => api<{ message: string }>(`/c/${slug}/venues/${v.id}/delete`, { method: 'POST', body: {} }),
+    mutationFn: () => api<{ message: string }>(`/centre/${slug}/venues/${v.id}/delete`, { method: 'POST', body: {} }),
     onSuccess: r => { toast(r.message); refresh() },
     onError: e => toast(e instanceof Error ? e.message : 'Could not delete the venue', 'error'),
   })
@@ -131,12 +131,12 @@ function RoomRow({ r, slug }: { r: Room; slug: string }) {
   const refresh = useRefresh(slug)
   const [editing, setEditing] = useState(false)
   const setArchived = useMutation({
-    mutationFn: (archived: boolean) => api(`/c/${slug}/rooms/${r.id}`, { method: 'PUT', body: { name: r.name, capacity: r.capacity, archived } }),
+    mutationFn: (archived: boolean) => api(`/centre/${slug}/rooms/${r.id}`, { method: 'PUT', body: { name: r.name, capacity: r.capacity, archived } }),
     onSuccess: (_, archived) => { toast(archived ? 'Room archived. Existing classes keep it.' : 'Room restored.'); refresh() },
     onError: e => toast(e instanceof Error ? e.message : 'Could not change the room', 'error'),
   })
   const remove = useMutation({
-    mutationFn: () => api<{ message: string }>(`/c/${slug}/rooms/${r.id}/delete`, { method: 'POST', body: {} }),
+    mutationFn: () => api<{ message: string }>(`/centre/${slug}/rooms/${r.id}/delete`, { method: 'POST', body: {} }),
     onSuccess: res => { toast(res.message); refresh() },
     onError: e => toast(e instanceof Error ? e.message : 'Could not delete the room', 'error'),
   })
@@ -178,8 +178,8 @@ function RoomForm({ slug, venueId, existing, onDone }: { slug: string; venueId?:
     mutationFn: () => {
       const body = { name, capacity: capacity ? Number(capacity) : null, archived: existing?.archived ?? false }
       return existing
-        ? api<{ message: string }>(`/c/${slug}/rooms/${existing.id}`, { method: 'PUT', body })
-        : api<{ message: string }>(`/c/${slug}/venues/${venueId}/rooms`, { method: 'POST', body })
+        ? api<{ message: string }>(`/centre/${slug}/rooms/${existing.id}`, { method: 'PUT', body })
+        : api<{ message: string }>(`/centre/${slug}/venues/${venueId}/rooms`, { method: 'POST', body })
     },
     onSuccess: r => { toast(r?.message ?? 'Saved.'); refresh(); onDone() },
   })

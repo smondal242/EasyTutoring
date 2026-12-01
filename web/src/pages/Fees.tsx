@@ -13,7 +13,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 /** Owner view: who has paid (green), who owes and how much (red), with a gentle reminder per family. */
 export default function Fees() {
   const slug = useSlug()
-  const fees = useQuery({ queryKey: tq(slug, 'fees'), queryFn: () => api<FeesSummary>(`/c/${slug}/fees`) })
+  const fees = useQuery({ queryKey: tq(slug, 'fees'), queryFn: () => api<FeesSummary>(`/centre/${slug}/fees`) })
   const [filter, setFilter] = useState<Filter>('owing')
 
   if (fees.isLoading) return <Loading />

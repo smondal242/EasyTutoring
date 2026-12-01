@@ -16,6 +16,21 @@ Working notes for whoever picks this up next (human or Claude). Rules and how-to
 | `e2d9e81` | **Phase 3, scores and term report**: teachers add tests per class (Tests tab), enter scores, and release them to families (alert without marks; parents see only their own child). Printable **term report** per student and class (attendance %, homework %, topics covered, released scores, shared check-ins), the same view for teacher, owner and parent, with print styles. Links: "Term report" on the roster and on the parent's class page |
 | `2f5049a` | **Venues and rooms** (owner only): manage venues (name, address) and their rooms (optional capacity) on a Venues page; classes pick a room from the list instead of typing one. A room cannot be used by two classes at overlapping times (the 409 names the class in the way); archive instead of delete once used; changing a class's room alerts families with the venue address. Migration turns existing typed rooms into a "Main venue" per centre, rooms and classes linked (checked on the local data) |
 
+## Uncommitted work (2026-12-01): platform area and new URLs
+Built and verified in a browser, **not committed yet**. 100 tests pass (38 core + 62 API/db). Migration `PlatformAdmin` is applied to the local DB.
+- **URLs:** browser pages are now `/{slug}` (e.g. `localhost:5173/sunrise-tutoring`), API is `/api/centre/{slug}/...` (was `/c/`). Subdomains later
+  (`sunrise.easytutoring.com.au`) only need `useSlug()`/`base()` in `web/src/hooks.ts` and the API slug lookup changed. Slug rules: `Core/Rules/SlugRules.cs`.
+- **Platform area** (`/platform`, `/api/platform`) for whoever runs EasyTutoring: create a centre + its first owner (emails a sign-in link), add another
+  owner, resend the owner link, per-centre counts (teachers, students, families, active classes, last activity), recent-activity audit list.
+  **Counts only**: the platform admin is a `platform_admins` row with no centre membership, and the only cross-centre read is the `platform_centre_stats()`
+  SECURITY DEFINER function. Sign-in must be within 8 hours. Demo login: `platform@easytutoring.test`. Real one: `Migrator -- --add-platform-admin <email>`.
+- Checked in the browser: platform page lists both centres with correct counts, creating a centre works and its owner lands on `/{slug}`, a platform admin
+  gets 404 on every `/api/centre/...` call, a centre owner gets 403 on `/api/platform`. Throwaway data was deleted.
+- **Not built (on purpose or later):** suspend/reactivate a centre, removing an owner, impersonation (don't add), passkey/TOTP for platform admins, a
+  per-centre data export, self-serve centre sign-up, subdomain routing. Platform emails use the same generic sign-in text as everyone else.
+- **Before the first real customer (e.g. YoungMinds):** deploy with a real URL, set up a sending domain for emails (SPF/DKIM; emails have never been
+  sent for real), backups, then `--add-platform-admin` with a dedicated email.
+
 ## Not verified yet
 - **Venues UI in a browser**: the Venues page, the room picker on the class form and the room line on class cards were typechecked but not seen:
   the Claude window was not showing this session, so the browser pane could not render. The API behaviour was exercised end to end instead
@@ -42,6 +57,7 @@ Working notes for whoever picks this up next (human or Claude). Rules and how-to
 - Files are in Postgres (`attachment_blobs`). Move to S3/Azure Blob by adding another `IFileStore` when volume grows.
 
 ## Next steps (suggested)
+0. Commit the platform/URL work (owner gives the message), then deploy for the YoungMinds pilot (see "Before the first real customer" above).
 1. **AI-drafted report comments** the teacher approves (roadmap Phase 4), plus a teacher-written overall comment on the term report
    (today the report shows shared check-ins). Optional: a score trend chart; a "report for every student" print-all.
 2. **Makeup classes**: designed and agreed, not started. See "Makeup classes: agreed design" below. Start at step 1.

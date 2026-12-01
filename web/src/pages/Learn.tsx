@@ -7,7 +7,7 @@ import { Avatar, Button, Card, Empty, ErrorBox, Loading, PageTitle } from '../ui
 import { HomeworkCard, HomeworkStatusBadge, ProgressBadge, TopicList, TopicProgressBar } from '../teaching'
 
 export const useLearning = (slug: string) =>
-  useQuery({ queryKey: tq(slug, 'learning'), queryFn: () => api<Learning[]>(`/c/${slug}/learning`) })
+  useQuery({ queryKey: tq(slug, 'learning'), queryFn: () => api<Learning[]>(`/centre/${slug}/learning`) })
 
 /** Parent view of one child's class: homework (with PDFs), curriculum progress, shared lesson notes, attendance. */
 export default function Learn() {

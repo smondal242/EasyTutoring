@@ -36,7 +36,7 @@ export default function NewClass() {
   const { id } = useParams()
   const classes = useQuery({
     queryKey: tq(slug, 'classes'), enabled: !!id,
-    queryFn: () => api<ClassItem[]>(`/c/${slug}/classes`),
+    queryFn: () => api<ClassItem[]>(`/centre/${slug}/classes`),
   })
   if (!id) return <ClassForm slug={slug} />
   if (classes.isLoading) return <Loading />
@@ -51,8 +51,8 @@ function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
   const qc = useQueryClient()
   const toast = useToast()
   const confirm = useConfirm()
-  const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<Teacher[]>(`/c/${slug}/teachers`) })
-  const venues = useQuery({ queryKey: tq(slug, 'venues'), queryFn: () => api<Venue[]>(`/c/${slug}/venues`) })
+  const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<Teacher[]>(`/centre/${slug}/teachers`) })
+  const venues = useQuery({ queryKey: tq(slug, 'venues'), queryFn: () => api<Venue[]>(`/centre/${slug}/venues`) })
 
   const nextMonday = new Date(); nextMonday.setDate(nextMonday.getDate() + ((8 - nextMonday.getDay()) % 7 || 7))
   const termEnd = new Date(nextMonday); termEnd.setDate(termEnd.getDate() + 7 * 10 - 1)
@@ -72,13 +72,13 @@ function ClassForm({ slug, existing }: { slug: string; existing?: ClassItem }) {
   })
   const save = useMutation({
     mutationFn: () => existing
-      ? api<{ message?: string }>(`/c/${slug}/classes/${existing.id}`, { method: 'PUT', body: { ...body(), note: note || null } })
-      : api<{ message?: string }>(`/c/${slug}/classes`, { method: 'POST', body: body() }),
+      ? api<{ message?: string }>(`/centre/${slug}/classes/${existing.id}`, { method: 'PUT', body: { ...body(), note: note || null } })
+      : api<{ message?: string }>(`/centre/${slug}/classes`, { method: 'POST', body: body() }),
     onSuccess: r => { toast(existing ? (r?.message ?? `${f.title} saved.`) : `${f.title} created with its weekly sessions.`); done() },
     onError: e => toast(e instanceof Error ? e.message : 'Could not save the class', 'error'),
   })
   const remove = useMutation({
-    mutationFn: () => api<{ message?: string }>(`/c/${slug}/classes/${existing!.id}/delete`, { method: 'POST', body: { note: note || null } }),
+    mutationFn: () => api<{ message?: string }>(`/centre/${slug}/classes/${existing!.id}/delete`, { method: 'POST', body: { note: note || null } }),
     onSuccess: r => {
       // Drop it from the cached list now so the card does not flash back while the list refetches.
       qc.setQueryData<ClassItem[]>(tq(slug, 'classes'), old => old?.filter(c => c.id !== existing!.id))
@@ -212,12 +212,12 @@ function RoomPicker({ venues, loading, value, capacity, slug, onChange }: {
 function AddTeacher({ slug }: { slug: string }) {
   const qc = useQueryClient()
   const toast = useToast()
-  const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<Teacher[]>(`/c/${slug}/teachers`) })
+  const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<Teacher[]>(`/centre/${slug}/teachers`) })
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [bio, setBio] = useState('')
   const add = useMutation({
-    mutationFn: () => api(`/c/${slug}/teachers`, { method: 'POST', body: { name, bio: bio || null, photoUrl: null } }),
+    mutationFn: () => api(`/centre/${slug}/teachers`, { method: 'POST', body: { name, bio: bio || null, photoUrl: null } }),
     onSuccess: () => { toast(`${name} added as a teacher.`); setName(''); setBio(''); setOpen(false); qc.invalidateQueries({ queryKey: ['t', slug] }) },
     onError: e => toast(e instanceof Error ? e.message : 'Could not add teacher', 'error'),
   })

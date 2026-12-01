@@ -9,11 +9,11 @@ export default function Families() {
   const slug = useSlug()
   const qc = useQueryClient()
   const toast = useToast()
-  const students = useQuery({ queryKey: tq(slug, 'students'), queryFn: () => api<Student[]>(`/c/${slug}/students`) })
+  const students = useQuery({ queryKey: tq(slug, 'students'), queryFn: () => api<Student[]>(`/centre/${slug}/students`) })
   const [f, setF] = useState({ email: '', name: '', studentFirstName: '', yearLevel: '' })
 
   const invite = useMutation({
-    mutationFn: () => api(`/c/${slug}/parents`, { method: 'POST', body: { ...f, yearLevel: f.yearLevel || null } }),
+    mutationFn: () => api(`/centre/${slug}/parents`, { method: 'POST', body: { ...f, yearLevel: f.yearLevel || null } }),
     onSuccess: () => {
       toast(`${f.name} added. A sign-in link was sent to ${f.email}.`)
       setF({ email: '', name: '', studentFirstName: '', yearLevel: '' })
@@ -75,11 +75,11 @@ export default function Families() {
 function TeachersCard({ slug }: { slug: string }) {
   const qc = useQueryClient()
   const toast = useToast()
-  const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<TeacherInfo[]>(`/c/${slug}/teachers`) })
+  const teachers = useQuery({ queryKey: tq(slug, 'teachers'), queryFn: () => api<TeacherInfo[]>(`/centre/${slug}/teachers`) })
   const [open, setOpen] = useState<string | null>(null)
   const [email, setEmail] = useState('')
   const invite = useMutation({
-    mutationFn: (id: string) => api<{ message: string }>(`/c/${slug}/teachers/${id}/invite`, { method: 'POST', body: { email } }),
+    mutationFn: (id: string) => api<{ message: string }>(`/centre/${slug}/teachers/${id}/invite`, { method: 'POST', body: { email } }),
     onSuccess: r => { toast(r.message); setOpen(null); setEmail(''); qc.invalidateQueries({ queryKey: ['t', slug] }) },
     onError: e => toast(e instanceof Error ? e.message : 'Could not invite', 'error'),
   })

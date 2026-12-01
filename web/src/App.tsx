@@ -3,6 +3,7 @@ import { useMe } from './hooks'
 import { Loading } from './ui'
 import Login from './pages/Login'
 import Landing from './pages/Landing'
+import Platform from './pages/Platform'
 import TenantLayout from './pages/TenantLayout'
 import Home from './pages/Home'
 import ClassesPage from './pages/ClassesPage'
@@ -30,7 +31,10 @@ export default function App() {
       ) : (
         <>
           <Route path="/" element={<Landing />} />
-          <Route path="/c/:slug" element={<TenantLayout />}>
+          <Route path="/platform" element={me.data.isPlatformAdmin ? <Platform /> : <Navigate to="/" replace />} />
+          {/* Static routes (/login, /platform) outrank the dynamic /:slug, so a centre slug can never shadow them.
+              The API refuses those names as slugs (Core/Rules/SlugRules.cs). */}
+          <Route path="/:slug" element={<TenantLayout />}>
             <Route index element={<Home />} />
             <Route path="classes" element={<ClassesPage />} />
             <Route path="classes/new" element={<NewClass />} />

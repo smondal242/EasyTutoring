@@ -17,7 +17,7 @@ public class HttpSecurityTests : IClassFixture<WebApplicationFactory<Program>>
     [Fact]
     public async Task Tenant_endpoints_require_sign_in()
     {
-        var res = await _client.GetAsync("/api/c/sunrise-tutoring/classes");
+        var res = await _client.GetAsync("/api/centre/sunrise-tutoring/classes");
         Assert.Equal(HttpStatusCode.Unauthorized, res.StatusCode);
     }
 

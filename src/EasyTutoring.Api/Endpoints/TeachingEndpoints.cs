@@ -4,7 +4,7 @@ using Microsoft.Net.Http.Headers;
 namespace EasyTutoring.Api.Endpoints;
 
 /// <summary>
-/// Teaching endpoints under /api/c/{slug}. Access rules live in <see cref="TeachingAccess"/>:
+/// Teaching endpoints under /api/centre/{slug}. Access rules live in <see cref="TeachingAccess"/>:
 /// owner = every class, teacher = their own classes, parent = read-only for their children's classes.
 /// </summary>
 public static class TeachingEndpoints

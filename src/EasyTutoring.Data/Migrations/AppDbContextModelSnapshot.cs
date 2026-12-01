@@ -987,6 +987,62 @@ namespace EasyTutoring.Data.Migrations
                     b.ToTable("payments", (string)null);
                 });
 
+            modelBuilder.Entity("EasyTutoring.Core.Entities.PlatformAdmin", b =>
+                {
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.HasKey("UserId")
+                        .HasName("pk_platform_admins");
+
+                    b.ToTable("platform_admins", (string)null);
+                });
+
+            modelBuilder.Entity("EasyTutoring.Core.Entities.PlatformAuditEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_user_id");
+
+                    b.Property<DateTimeOffset>("At")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("at");
+
+                    b.Property<Guid?>("CentreId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("centre_id");
+
+                    b.Property<string>("Detail")
+                        .HasColumnType("text")
+                        .HasColumnName("detail");
+
+                    b.HasKey("Id")
+                        .HasName("pk_platform_audit");
+
+                    b.HasIndex("ActorUserId")
+                        .HasDatabaseName("ix_platform_audit_actor_user_id");
+
+                    b.HasIndex("At")
+                        .HasDatabaseName("ix_platform_audit_at");
+
+                    b.ToTable("platform_audit", (string)null);
+                });
+
             modelBuilder.Entity("EasyTutoring.Core.Entities.ProgressNote", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1788,6 +1844,26 @@ namespace EasyTutoring.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_payments_tenants_tenant_id");
+                });
+
+            modelBuilder.Entity("EasyTutoring.Core.Entities.PlatformAdmin", b =>
+                {
+                    b.HasOne("EasyTutoring.Core.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_platform_admins_users_user_id");
+                });
+
+            modelBuilder.Entity("EasyTutoring.Core.Entities.PlatformAuditEntry", b =>
+                {
+                    b.HasOne("EasyTutoring.Core.Entities.AppUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_platform_audit_users_actor_user_id");
                 });
 
             modelBuilder.Entity("EasyTutoring.Core.Entities.ProgressNote", b =>

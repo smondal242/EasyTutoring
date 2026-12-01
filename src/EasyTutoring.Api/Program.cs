@@ -41,6 +41,10 @@ builder.Services.AddRateLimiter(o =>
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+    // Platform area: few legitimate users, and each call can email a sign-in link, so keep it tight.
+    o.AddPolicy("platform", ctx => RateLimitPartition.GetFixedWindowLimiter(
+        ctx.User.Identity?.Name ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
 });
 
 // Behind Azure Container Apps / AWS load balancers TLS is terminated upstream.
@@ -63,6 +67,7 @@ builder.Services.AddScoped<ClassroomService>();
 builder.Services.AddScoped<VenueService>();
 builder.Services.AddScoped<AssessmentService>();
 builder.Services.AddScoped<ReportService>();
+builder.Services.AddScoped<PlatformService>();
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Smtp:Host"]))
     builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 else
@@ -100,9 +105,10 @@ app.MapGet("/health", async (AppDbContext db) =>
 
 var api = app.MapGroup("/api");
 AuthEndpoints.Map(api, app.Environment);
-var tenant = api.MapGroup("/c/{slug}").RequireAuthorization().AddEndpointFilter<TenantEndpointFilter>();
+var tenant = api.MapGroup("/centre/{slug}").RequireAuthorization().AddEndpointFilter<TenantEndpointFilter>();
 TenantEndpoints.Map(tenant);
 TeachingEndpoints.Map(tenant);
+PlatformEndpoints.Map(api, app.Environment);   // /api/platform: its own group, never goes through the tenant filter
 api.Map("/{**rest}", () => Results.NotFound());
 
 // Production: the built SPA (web/dist) is copied to wwwroot, so API and UI share one origin and one container.

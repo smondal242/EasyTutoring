@@ -16,15 +16,22 @@ Current state and next steps: [PROGRESS.md](PROGRESS.md). Full docs: [docs/](doc
 |---|---|
 | `src/EasyTutoring.Core` | Entities (`Entities/Entities.cs`), rules (`SeatRules`, `SessionGenerator` with NodaTime), `TenantContext` |
 | `src/EasyTutoring.Data` | `AppDbContext` (query filters, tenant write guard, `TenantTables` list), migrations, `Seeder` |
-| `src/EasyTutoring.Api` | `Program.cs`, `Endpoints/TenantEndpoints.cs` (classes, families, fees…), `Endpoints/TeachingEndpoints.cs` (teacher + parent learning), `Services/*` |
-| `src/EasyTutoring.Migrator` | Applies migrations; `--seed` adds demo data (idempotent, also upgrades old DBs) |
+| `src/EasyTutoring.Api` | `Program.cs`, `Endpoints/TenantEndpoints.cs` (classes, families, fees…), `Endpoints/TeachingEndpoints.cs` (teacher + parent learning), `Endpoints/PlatformEndpoints.cs` (`/api/platform`), `Platform/PlatformAdminFilter.cs`, `Services/*` |
+| `src/EasyTutoring.Migrator` | Applies migrations; `--seed` adds demo data (idempotent, also upgrades old DBs); `--add-platform-admin <email>` |
 | `tests/EasyTutoring.Core.Tests` | Pure rule tests |
 | `tests/EasyTutoring.Api.Tests` | Service tests against real Postgres via `DbFixture` (`Scope(tenant, user, role)`) |
 | `web/src` | `api.ts` (types + fetch helpers), `teaching.tsx` (shared teaching UI), `ui.tsx`, `pages/`, `pages/teach/` |
 
 Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edit/delete class), `FeeService`,
 `TeachingService` (+ `TeachingAccess`), `CurriculumService`, `ClassroomService` (hand-in grid, progress, messages), `AssessmentService` (tests/scores, release to families),
-`ReportService` (printable term report), `VenueService` (owner-only venues/rooms, room clash rule `Core/Rules/RoomRules.cs`), `IFileStore`/`DbFileStore`. Report maths lives in `Core/Rules/ReportRules.cs`.
+`ReportService` (printable term report), `VenueService` (owner-only venues/rooms, room clash rule `Core/Rules/RoomRules.cs`), `PlatformService` (create centre + owner, add owner, resend link, counts), `IFileStore`/`DbFileStore`. Report maths lives in `Core/Rules/ReportRules.cs`.
+
+## URLs
+- **Browser:** `/{slug}/...` (e.g. `localhost:5173/sunrise-tutoring`), plus `/login` and `/platform`. **API:** `/api/centre/{slug}/...` and `/api/platform/...`.
+- Web code gets the centre only through `useSlug()` and `base(slug)` in `web/src/hooks.ts`. To move to subdomains
+  (`sunrise.easytutoring.com.au`) change those two and the API's slug lookup (read it from the `Host` header); nothing else.
+- `Core/Rules/SlugRules.cs` is the one place that decides what a slug may be (3-40 chars, lowercase letters/digits/single hyphens, not a reserved
+  name like `login`/`platform`/`api`). Keep it DNS-label safe. Validate on the server; the web form only suggests.
 
 ## Invariants: keep these true
 - **Tenant isolation, three layers:** EF query filter, Postgres RLS (`app.tenant_id`), SaveChanges guard.
@@ -38,6 +45,12 @@ Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edi
 - Teachers see student first name/year/notes and parent **first names only**: never parent emails or fees.
 - Scores are private until the teacher releases the test; the term report (`ReportService`) is one parent-safe view for every role
   (released scores + shared check-ins only, no class averages). Don't add private data to it.
+- **Platform area (the people who run EasyTutoring) sees counts only.** A platform admin is a row in `platform_admins`, NOT a `Membership` role,
+  so they hold no centre membership and every `/api/centre/{slug}` call is a 404 for them. The only cross-centre read is the
+  `platform_centre_stats()` SECURITY DEFINER function (centre id + counts + last-activity date); never add a name, email, score or fee to it
+  or to `CentreSummary`. The owner's name/email is the one contact detail shown. `PlatformAdminFilter` checks the table on every request and
+  requires a sign-in within 8 hours (`auth_time` claim). Every platform write is recorded in `platform_audit` (its column is `centre_id`, not
+  `tenant_id`, so the RLS test does not treat it as tenant data). No impersonation / "sign in as owner": don't add one.
 - Capacity changes take `SELECT … FOR UPDATE` on `class_series` inside a transaction.
 - Files: PDF only (checked by `%PDF-` magic bytes), 10 MB, ≤5 per homework/topic, served `inline` with `nosniff` + CSP.
   A file belongs to exactly one homework **or** topic (check constraint). Uploads use `.DisableAntiforgery()` and rely on the CSRF header.
@@ -49,8 +62,9 @@ Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edi
 ## Run, test, migrate (Windows, this machine)
 ```powershell
 .\scripts\dev.ps1                                          # API (new window, dotnet watch) + web on http://localhost:5173
-dotnet test                                                 # 67 tests; needs Postgres (see below)
+dotnet test                                                 # 100 tests (38 core + 62 API/db); needs Postgres (see below)
 dotnet run --project src/EasyTutoring.Migrator -- --seed    # apply migrations + demo data (safe to re-run)
+dotnet run --project src/EasyTutoring.Migrator -- --add-platform-admin you@example.com --name "You"   # first platform operator
 dotnet ef migrations add <Name> -p src/EasyTutoring.Data -s src/EasyTutoring.Data   # then add RLS to it by hand
 ```
 - Postgres: Podman container **`postgres-17-6`** on 5432, database `easytutoring`. Superuser queries:
@@ -68,6 +82,10 @@ dotnet ef migrations add <Name> -p src/EasyTutoring.Data -s src/EasyTutoring.Dat
 |---|---|---|---|
 | Sunrise Tutoring (`sunrise-tutoring`) | `owner@sunrise.test` | `teacher1@sunrise.test` Ms Chen (Year 5 & 8 Maths), `teacher2@sunrise.test` Mr Patel (Year 5 English) | `parent1@sunrise.test` Priya (Mia, Leo), `parent2@sunrise.test` Sam (Zoe) |
 | Bright Minds (`bright-minds`) | `owner@brightminds.test` | `teacher1@` / `teacher2@brightminds.test` | `parent1@` / `parent2@brightminds.test` |
+| Platform (`/platform`) | `platform@easytutoring.test` (platform admin, no centre) | | |
+
+When testing the platform area, create a throwaway centre on the `.test` domain, then delete it in SQL afterwards (login_tokens, platform_audit,
+memberships, tenants, users, in that order).
 
 The owner's local DB also has families they added themselves (e.g. Meenakshi/Ayush, Subhro/Padu). **Don't modify them** when testing;
 use the seeded accounts, and delete any test data afterwards. The seeded term starts ~2 weeks out, so there are no past

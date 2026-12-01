@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace EasyTutoring.Api.Endpoints;
 
-/// <summary>All endpoints under /api/c/{slug}. Tenant + membership are resolved by TenantEndpointFilter.</summary>
+/// <summary>All endpoints under /api/centre/{slug}. Tenant + membership are resolved by TenantEndpointFilter.</summary>
 public static class TenantEndpoints
 {
     public static void Map(RouteGroupBuilder g)

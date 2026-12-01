@@ -21,7 +21,7 @@ function ParentHome() {
   const me = useMe()
   const act = useAction(slug)
   const confirm = useConfirm()
-  const students = useQuery({ queryKey: tq(slug, 'students'), queryFn: () => api<Student[]>(`/c/${slug}/students`) })
+  const students = useQuery({ queryKey: tq(slug, 'students'), queryFn: () => api<Student[]>(`/centre/${slug}/students`) })
   const learning = useLearning(slug)
   const weekAgo = Date.now() - 7 * 86400_000
   const newHomework = (studentId: string, seriesId: string) =>
@@ -110,11 +110,11 @@ function ParentHome() {
 function OwnerToday() {
   const slug = useSlug()
   const me = useMe()
-  const summary = useQuery({ queryKey: tq(slug, 'analytics'), queryFn: () => api<Analytics>(`/c/${slug}/analytics/summary`) })
+  const summary = useQuery({ queryKey: tq(slug, 'analytics'), queryFn: () => api<Analytics>(`/centre/${slug}/analytics/summary`) })
   const from = new Date(Date.now() - 3600_000).toISOString()
   const cal = useQuery({
     queryKey: tq(slug, 'calendar', from.slice(0, 13)),
-    queryFn: () => api<CalendarItem[]>(`/c/${slug}/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(new Date(Date.now() + 14 * 86400_000).toISOString())}`),
+    queryFn: () => api<CalendarItem[]>(`/centre/${slug}/calendar?from=${encodeURIComponent(from)}&to=${encodeURIComponent(new Date(Date.now() + 14 * 86400_000).toISOString())}`),
   })
 
   if (summary.isLoading || cal.isLoading) return <Loading />

@@ -25,10 +25,10 @@ export default function Notifications() {
   const qc = useQueryClient()
   const q = useQuery({
     queryKey: tq(slug, 'notifications'),
-    queryFn: () => api<{ unread: number; items: NotificationItem[] }>(`/c/${slug}/notifications`),
+    queryFn: () => api<{ unread: number; items: NotificationItem[] }>(`/centre/${slug}/notifications`),
   })
   const readAll = useMutation({
-    mutationFn: () => api(`/c/${slug}/notifications/read-all`, { method: 'POST', body: {} }),
+    mutationFn: () => api(`/centre/${slug}/notifications/read-all`, { method: 'POST', body: {} }),
     onSuccess: () => qc.invalidateQueries({ queryKey: tq(slug, 'notifications') }),
   })
 

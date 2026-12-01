@@ -14,7 +14,7 @@ export default function Report() {
   const slug = useSlug()
   const nav = useNavigate()
   const { seriesId, studentId } = useParams() as { seriesId: string; studentId: string }
-  const q = useQuery({ queryKey: tq(slug, 'report', seriesId, studentId), queryFn: () => api<TermReport>(`/c/${slug}/classes/${seriesId}/students/${studentId}/report`) })
+  const q = useQuery({ queryKey: tq(slug, 'report', seriesId, studentId), queryFn: () => api<TermReport>(`/centre/${slug}/classes/${seriesId}/students/${studentId}/report`) })
   if (q.isLoading) return <Loading />
   if (q.error) return <ErrorBox error={q.error} />
   const r = q.data!

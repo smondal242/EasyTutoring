@@ -10,7 +10,7 @@ import { Badge, Button, Card, Empty, ErrorBox, Field, Loading, PageTitle, inputC
 
 export default function Curricula() {
   const slug = useSlug()
-  const q = useQuery({ queryKey: tq(slug, 'teach', 'curricula'), queryFn: () => api<CurriculumSummary[]>(`/c/${slug}/teach/curricula`) })
+  const q = useQuery({ queryKey: tq(slug, 'teach', 'curricula'), queryFn: () => api<CurriculumSummary[]>(`/centre/${slug}/teach/curricula`) })
   if (q.isLoading) return <Loading />
   if (q.error) return <ErrorBox error={q.error} />
   return (
@@ -50,7 +50,7 @@ export function CurriculumEditor() {
   const { id } = useParams()
   const isNew = !id || id === 'new'
   const q = useQuery({ queryKey: tq(slug, 'teach', 'curriculum', id ?? 'new'), enabled: !isNew,
-    queryFn: () => api<CurriculumDetail>(`/c/${slug}/teach/curricula/${id}`) })
+    queryFn: () => api<CurriculumDetail>(`/centre/${slug}/teach/curricula/${id}`) })
   if (!isNew && q.isLoading) return <Loading />
   if (!isNew && q.error) return <ErrorBox error={q.error} />
   return <Editor slug={slug} existing={isNew ? undefined : q.data} key={id ?? 'new'} />
@@ -65,7 +65,7 @@ function Editor({ slug, existing }: { slug: string; existing?: CurriculumDetail 
   const [params] = useSearchParams()
   const assignTo = params.get('assignTo')
   const isOwner = me.data?.tenants.find(t => t.slug === slug)?.role === 'Owner'
-  const teachers = useQuery({ queryKey: tq(slug, 'teachers'), enabled: isOwner, queryFn: () => api<TeacherInfo[]>(`/c/${slug}/teachers`) })
+  const teachers = useQuery({ queryKey: tq(slug, 'teachers'), enabled: isOwner, queryFn: () => api<TeacherInfo[]>(`/centre/${slug}/teachers`) })
   const readOnly = existing ? !existing.canEdit : false
 
   const [f, setF] = useState({ title: existing?.title ?? '', subject: existing?.subject ?? '', description: existing?.description ?? '', teacherId: existing?.teacherId ?? '' })
@@ -84,9 +84,9 @@ function Editor({ slug, existing }: { slug: string; existing?: CurriculumDetail 
         title: f.title, subject: f.subject, description: f.description || null, teacherId: isOwner && f.teacherId ? f.teacherId : null,
         topics: topics.filter(t => t.title.trim()).map(t => ({ id: t.id, title: t.title, details: t.details || null, plannedWeek: t.plannedWeek ? Number(t.plannedWeek) : null })),
       }
-      if (existing) { await api(`/c/${slug}/teach/curricula/${existing.id}`, { method: 'PUT', body }); return existing.id }
-      const r = await api<{ id: string }>(`/c/${slug}/teach/curricula`, { method: 'POST', body })
-      if (assignTo) await api(`/c/${slug}/teach/classes/${assignTo}/curriculum`, { method: 'POST', body: { curriculumId: r.id } })
+      if (existing) { await api(`/centre/${slug}/teach/curricula/${existing.id}`, { method: 'PUT', body }); return existing.id }
+      const r = await api<{ id: string }>(`/centre/${slug}/teach/curricula`, { method: 'POST', body })
+      if (assignTo) await api(`/centre/${slug}/teach/classes/${assignTo}/curriculum`, { method: 'POST', body: { curriculumId: r.id } })
       return r.id
     },
     onSuccess: () => {
@@ -97,7 +97,7 @@ function Editor({ slug, existing }: { slug: string; existing?: CurriculumDetail 
     onError: e => toast(e instanceof Error ? e.message : 'Could not save', 'error'),
   })
   const remove = useMutation({
-    mutationFn: () => api<{ message: string }>(`/c/${slug}/teach/curricula/${existing!.id}/delete`, { method: 'POST', body: {} }),
+    mutationFn: () => api<{ message: string }>(`/centre/${slug}/teach/curricula/${existing!.id}/delete`, { method: 'POST', body: {} }),
     onSuccess: r => { toast(r.message); qc.invalidateQueries({ queryKey: ['t', slug] }); nav(`${base(slug)}/curricula`) },
     onError: e => toast(e instanceof Error ? e.message : 'Could not delete', 'error'),
   })
@@ -190,13 +190,13 @@ function TopicFiles({ slug, topicId, files }: { slug: string; topicId: string; f
     const chosen = Array.from(list)
     setBusy(true)
     try {
-      for (const f of chosen) await upload(`/c/${slug}/teach/topics/${topicId}/resources`, f)
+      for (const f of chosen) await upload(`/centre/${slug}/teach/topics/${topicId}/resources`, f)
       toast(chosen.length === 1 ? `${chosen[0].name} added.` : `${chosen.length} files added.`)
     } catch (e) { toast(e instanceof Error ? e.message : 'Upload failed', 'error') }
     finally { setBusy(false); refresh(); if (input.current) input.current.value = '' }
   }
   async function remove(id: string) {
-    try { await api(`/c/${slug}/teach/attachments/${id}/delete`, { method: 'POST', body: {} }); refresh() }
+    try { await api(`/centre/${slug}/teach/attachments/${id}/delete`, { method: 'POST', body: {} }); refresh() }
     catch (e) { toast(e instanceof Error ? e.message : 'Could not remove', 'error') }
   }
   return (

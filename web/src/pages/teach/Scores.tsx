@@ -11,7 +11,7 @@ const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydn
 /** Tests and scores for one class. Scores stay private until the teacher releases a test to families. */
 export function ScoresTab({ d, slug }: { d: TeachClassDetail; slug: string }) {
   const seriesId = d.class.id
-  const q = useQuery({ queryKey: tq(slug, 'teach', 'assessments', seriesId), queryFn: () => api<Assessment[]>(`/c/${slug}/teach/classes/${seriesId}/assessments`) })
+  const q = useQuery({ queryKey: tq(slug, 'teach', 'assessments', seriesId), queryFn: () => api<Assessment[]>(`/centre/${slug}/teach/classes/${seriesId}/assessments`) })
   const [adding, setAdding] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
 
@@ -44,8 +44,8 @@ function AssessmentForm({ slug, seriesId, existing, onDone }: { slug: string; se
     mutationFn: () => {
       const body = { title: f.title, date: f.date, maxScore: Number(f.maxScore), shareWithParents: f.share }
       return existing
-        ? api<{ message: string }>(`/c/${slug}/teach/assessments/${existing.id}`, { method: 'PUT', body })
-        : api<{ message: string }>(`/c/${slug}/teach/classes/${seriesId}/assessments`, { method: 'POST', body })
+        ? api<{ message: string }>(`/centre/${slug}/teach/assessments/${existing.id}`, { method: 'PUT', body })
+        : api<{ message: string }>(`/centre/${slug}/teach/classes/${seriesId}/assessments`, { method: 'POST', body })
     },
     onSuccess: r => { toast(r.message); refresh(); onDone() },
   })
@@ -85,21 +85,21 @@ function AssessmentCard({ a, d, slug, onEdit }: { a: Assessment; d: TeachClassDe
   const invalid = (id: string) => { const v = value(id); return v !== '' && (isNaN(Number(v)) || Number(v) < 0 || Number(v) > a.maxScore) }
 
   const save = useMutation({
-    mutationFn: () => api<{ message: string }>(`/c/${slug}/teach/assessments/${a.id}/scores`, {
+    mutationFn: () => api<{ message: string }>(`/centre/${slug}/teach/assessments/${a.id}/scores`, {
       method: 'POST', body: { scores: changed.map(s => ({ studentId: s.studentId, score: value(s.studentId) === '' ? null : Number(value(s.studentId)) })) },
     }),
     onSuccess: r => { toast(r.message); setDraft({}); refresh() },
     onError: e => toast(e instanceof Error ? e.message : 'Could not save', 'error'),
   })
   const toggleShare = useMutation({
-    mutationFn: () => api<{ message: string }>(`/c/${slug}/teach/assessments/${a.id}`, {
+    mutationFn: () => api<{ message: string }>(`/centre/${slug}/teach/assessments/${a.id}`, {
       method: 'PUT', body: { title: a.title, date: a.date, maxScore: a.maxScore, shareWithParents: !a.shared },
     }),
     onSuccess: r => { toast(r.message); refresh() },
     onError: e => toast(e instanceof Error ? e.message : 'Could not change sharing', 'error'),
   })
   const remove = useMutation({
-    mutationFn: () => api<{ message: string }>(`/c/${slug}/teach/assessments/${a.id}/delete`, { method: 'POST', body: {} }),
+    mutationFn: () => api<{ message: string }>(`/centre/${slug}/teach/assessments/${a.id}/delete`, { method: 'POST', body: {} }),
     onSuccess: r => { toast(r.message); refresh() },
   })
 
