@@ -66,7 +66,7 @@ Services: `EnrolmentService` (capacity, waitlist, row lock), `ClassService` (edi
 ## Run, test, migrate (Windows, this machine)
 ```powershell
 .\scripts\dev.ps1                                          # API (new window, dotnet watch) + web on http://localhost:5173
-dotnet test                                                 # 126 tests (57 core + 69 API/db); needs Postgres (see below)
+dotnet test                                                 # 130 tests (57 core + 73 API/db, incl. 1000-user concurrency tests); needs Postgres (see below)
 (cd web; npm test)                                          # 18 web unit tests (vitest): class filters, year parsing
 dotnet run --project src/EasyTutoring.Migrator -- --seed    # apply migrations + demo data (safe to re-run)
 dotnet run --project src/EasyTutoring.Migrator -- --add-platform-admin you@example.com --name "You"   # first platform operator

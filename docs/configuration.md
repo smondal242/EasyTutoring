@@ -15,6 +15,8 @@ Never commit real secrets; use environment variables or your cloud's secret stor
 | `Smtp:From` | `EasyTutoring <no-reply@easytutoring.test>` | Sender; use an address on a domain you have verified with your provider |
 | `Waitlist:ExpiryJobEnabled` | `true` | Run the in-process timer that expires seat offers. Set `false` when a scheduled job does it |
 | `Waitlist:ExpiryCheckSeconds` | `60` | Timer period |
+| `RateLimiting:AuthPerMinute` | `10` | Sign-in requests (`/api/auth/*`, including opening the emailed link) per minute per IP. Keep the default in production; tests and load tests raise it because every in-process client shares one "IP" |
+| `RateLimiting:PlatformPerMinute` | `30` | `/api/platform` calls per minute per signed-in operator |
 | `ASPNETCORE_ENVIRONMENT` | `Development` locally | `Development` enables on-screen sign-in links, OpenAPI and plain-http cookies. **Never use in production** |
 | `ASPNETCORE_URLS` | `http://0.0.0.0:5080` (launchSettings) / `http://+:8080` (container) | Listen address |
 | `AllowedHosts` | `*` | Restrict to your domain in production |

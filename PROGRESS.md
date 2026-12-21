@@ -31,8 +31,23 @@ Built and verified in a browser, **not committed yet**. 100 tests pass (38 core 
 - **Before the first real customer (e.g. YoungMinds):** deploy with a real URL, set up a sending domain for emails (SPF/DKIM; emails have never been
   sent for real), backups, then `--add-platform-admin` with a dedicated email.
 
-## Also uncommitted (2026-12-01): class year + subject lists, and class filters
-**Not committed** (the platform work above is already in `00c5b49`, so this section is the only pending change). 126 .NET tests (57 core + 69 API/db) and 18 web tests (`cd web; npm test`, vitest) pass. Migration `SubjectsAndYearLevels` is applied to the local DB.
+## Branch `feature/performanceTest` (2026-12-21): concurrency tests, phase 1 of the load plan
+Not committed yet. 130 .NET tests pass (57 core + 73 API/db). Details: [docs/testing.md](docs/testing.md#concurrency-and-many-users).
+- **New tests:**
+  - `ConcurrencyTests`: a 1000-family enrolment storm on a 20-seat class, double clicks on Enrol and Mark paid, and a busy waitlist (cancels, leaves, accepts, walk-ins and the expiry job all at once).
+  - `ConcurrentUsersHttpTests`: 1000 users (owners, teachers and parents in two centres, plus platform admins) sign in and use the real API at the same moment. Every response is scanned for other centres' or families' data.
+- Checked against deliberate bugs: removing the parent filter, or the class row lock, makes them fail.
+- **Code change:** the sign-in and platform rate limits are configurable (`RateLimiting:AuthPerMinute`, `RateLimiting:PlatformPerMinute`). The defaults are unchanged (10 and 30 per minute).
+- **What the tests showed:**
+  - All rules held: no overbooking, no lost seats, one payment per double click, no data leaks, no 5xx.
+  - The first run failed with Postgres "too many clients" when two connection pools were open at once. That is the production risk from the review: two API instances with default pools exceed Postgres' 100 connections. See finding 1 in phase 3 below.
+  - Speed on this laptop (in-process, Postgres in a container, 60-connection pool, all 1000 users starting in the same instant): about 535 requests a second. Sign-in p95 is about 1.7 s. The parent `learning` page p50 is about 3.6 s (the per-class queries) and teacher class pages p95 about 7 s. These are not production figures; phase 2 measures properly.
+- **Next (from the load plan):**
+  - Phase 2: k6 load test against a Production-mode copy, with a `--seed-load` migrator option and pre-written sign-in tokens.
+  - Phase 3: fixes. Pool size and Postgres connection limit plus a lock timeout; set the centre once per request; remove the per-class queries in `LearningAsync`; stream PDFs; an email queue; rate-limit by account and IP; persisted cookie keys.
+
+## Class year + subject lists, and class filters (committed in `4ba5e2f`)
+At the time: 126 .NET tests (57 core + 69 API/db) and 18 web tests (`cd web; npm test`, vitest) passed. Migration `SubjectsAndYearLevels` is applied to the local DB.
 - **One year per class** (`class_series.year_level`: 0 = Kindergarten, 1 to 12) and **subjects from a per-centre list** (`subjects` table, owner page at `/{slug}/subjects`, "Add a subject" shortcut on the class form).
   New centres get the default list the first time the owner opens it; a class can't be saved without a year; archived subjects stay on classes that have them; renaming a subject renames it everywhere.
 - **Migration backfill** (checked on a scratch copy of the real DB with awkward rows): free-text subjects folded in case-insensitively, Math/Mathematics become Maths, empty becomes "General"; year read from the

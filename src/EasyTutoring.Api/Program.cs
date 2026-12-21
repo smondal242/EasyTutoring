@@ -35,16 +35,20 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     });
 builder.Services.AddAuthorization();
 
+// Requests per minute. Defaults are the production values; tests and load tests raise them through configuration
+// (RateLimiting__AuthPerMinute / RateLimiting__PlatformPerMinute) because every in-process client shares one "IP".
+var authPerMinute = builder.Configuration.GetValue("RateLimiting:AuthPerMinute", 10);
+var platformPerMinute = builder.Configuration.GetValue("RateLimiting:PlatformPerMinute", 30);
 builder.Services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     o.AddPolicy("auth", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 10, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = authPerMinute, Window = TimeSpan.FromMinutes(1) }));
     // Platform area: few legitimate users, and each call can email a sign-in link, so keep it tight.
     o.AddPolicy("platform", ctx => RateLimitPartition.GetFixedWindowLimiter(
         ctx.User.Identity?.Name ?? ctx.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions { PermitLimit = 30, Window = TimeSpan.FromMinutes(1) }));
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = platformPerMinute, Window = TimeSpan.FromMinutes(1) }));
 });
 
 // Behind Azure Container Apps / AWS load balancers TLS is terminated upstream.
